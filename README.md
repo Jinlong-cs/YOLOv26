@@ -1,35 +1,34 @@
-# YOLOv26 Segmentation Pipeline (ROS2 -> SAM3 -> YOLO)
+# YOLOv26 End-to-End Segmentation Pipeline
 
-This repository provides an end-to-end segmentation data pipeline:
+This repo provides a complete pipeline for:
 
-1. Extract RGB frames from ROS2 bag files.
-2. Auto-label masks with Ultralytics SAM3 using multi-text prompts in one call per image.
-3. Export Ultralytics YOLO segmentation polygon labels.
-4. Split train/val and generate `dataset.yaml`.
-5. Visualize labels for sanity checks.
-6. Run YOLO segmentation smoke training.
+1. ROS2 bag -> RGB frame extraction (no resizing).
+2. SAM3 multi-prompt auto-labeling (single prompt call per image).
+3. Ultralytics YOLO segmentation polygon label export.
+4. Train/val split + `dataset.yaml` generation.
+5. Label visualization sanity checks.
+6. YOLO segmentation smoke training entry.
 
 ## Fixed Class Contract (Do Not Reorder)
 
-Class order is fixed and must stay append-only:
+Class IDs and order are fixed:
 
 - `0`: `drivable_area`
 - `1`: `stairs`
-- `2`: `guardrail` (fence/railing/handrail included)
-- `3`: `other_obstacle` (bucket class for all other obstacles)
+- `2`: `guardrail`
+- `3`: `other_obstacle`
 
-Pixel overlap priority (high -> low):
+Overlap priority (high -> low): `stairs > other_obstacle > guardrail > drivable_area`
 
-- `stairs > other_obstacle > guardrail > drivable_area`
-- `priority: [1,3,2,0]`
+Priority list: `[1,3,2,0]`
 
-Important: never reorder existing class names. Only append new classes in the future.
+Important: never reorder existing classes. Only append new classes in the future.
 
-## Vast.ai Notes
+## Vast.ai / Environment Notes
 
-- Recommended base: Ubuntu 22.04 container.
-- Install ROS2 Humble in-container for rosbag extraction.
-- Keep extraction/labeling at native RGB resolution (expected `640x352`) with no resizing.
+- Recommended base image: Ubuntu 22.04 + PyTorch CUDA.
+- ROS2 extraction requires ROS2 Humble installed inside the container.
+- Expected frame resolution is `640x352` (WxH). Do not resize during extraction/labeling.
 
 ## Install
 
@@ -37,7 +36,7 @@ Important: never reorder existing class names. Only append new classes in the fu
 pip install -U ultralytics opencv-python numpy pyyaml tqdm
 ```
 
-If SAM3 raises CLIP conflicts:
+If SAM3 complains about CLIP:
 
 ```bash
 pip uninstall -y clip
@@ -46,21 +45,109 @@ pip install -U git+https://github.com/ultralytics/CLIP.git
 
 ## Configs
 
-- Class and priority: `configs/classes.yaml`
-- Prompt groups: `configs/prompts.yaml`
-- Parking logic knobs: `configs/parking_logic.yaml`
+- Classes + overlap priority: `configs/classes.yaml`
+- Text prompts: `configs/prompts.yaml`
+- Parking logic placeholders: `configs/parking_logic.yaml`
 
-Prompts are editable in `configs/prompts.yaml` without code changes.
+Prompts are fully editable in `configs/prompts.yaml` without code changes.
 
-## End-to-End Commands (M0 Placeholders)
+## Quick Pipeline Check (No ROS Bag Required)
 
 ```bash
-python scripts/env_check.py
-python scripts/self_test_make_dummy_dataset.py
-python scripts/extract_rosbag_frames.py --help
-python scripts/auto_annotate_sam3.py --help
-python scripts/split_train_val.py --help
-python scripts/visualize_labels.py --help
+python3 scripts/env_check.py
+python3 scripts/self_test_make_dummy_dataset.py --out_root data/self_test
+python3 scripts/auto_annotate_sam3.py --self_test --max_images 5 --log_json data/self_test/m3_log.json
+python3 scripts/split_train_val.py \
+  --images_all data/self_test/images_all \
+  --labels_all data/self_test/labels_all \
+  --out_root data/self_test/ds \
+  --write_dataset_yaml data/self_test/ds/dataset.yaml
+python3 scripts/visualize_labels.py \
+  --images_dir data/self_test/images_all \
+  --labels_dir data/self_test/labels_all \
+  --out_dir data/self_test/viz \
+  --max_n 5
 ```
 
-These are scaffold commands in M0 and are finalized in later milestones.
+## Real ROS2 Bag Workflow
+
+1. Put bag directory under `data/raw_bags/` (must contain `metadata.yaml`).
+2. Extract frames from your RGB topic:
+
+```bash
+python3 scripts/extract_rosbag_frames.py \
+  --bag data/raw_bags/<bag_dir> \
+  --topic /camera/image_rect_color \
+  --out_dir data/frames/run01 \
+  --stride 5 \
+  --max_frames 0 \
+  --encoding bgr8 \
+  --start_index 0 \
+  --write_index_csv
+```
+
+3. Auto-label extracted frames with SAM3 (single multi-prompt call/image):
+
+```bash
+python3 scripts/auto_annotate_sam3.py \
+  --images data/frames/run01 \
+  --labels data/labels/run01 \
+  --classes configs/classes.yaml \
+  --prompts configs/prompts.yaml \
+  --model sam3.pt \
+  --conf 0.25 \
+  --min_area 300 \
+  --epsilon_ratio 0.002 \
+  --preview_dir data/previews/run01
+```
+
+4. Split dataset and write Ultralytics YAML:
+
+```bash
+python3 scripts/split_train_val.py \
+  --images_all data/frames/run01 \
+  --labels_all data/labels/run01 \
+  --out_root data/dataset \
+  --val_ratio 0.1 \
+  --seed 0 \
+  --copy true \
+  --write_dataset_yaml data/dataset/dataset.yaml \
+  --classes configs/classes.yaml
+```
+
+5. Visual sanity check:
+
+```bash
+python3 scripts/visualize_labels.py \
+  --images_dir data/dataset/images/val \
+  --labels_dir data/dataset/labels/val \
+  --out_dir data/dataset/viz \
+  --max_n 50
+```
+
+## Smoke Test Training
+
+Run end-to-end smoke training (1 epoch, best effort):
+
+```bash
+bash scripts/train_smoke.sh
+```
+
+The script tries `yolo26n-seg.pt` first, then falls back to `yolo11n-seg.pt` and `yolov8n-seg.pt` if needed.
+
+## Full Training Example
+
+```bash
+yolo task=segment mode=train \
+  model=yolo26n-seg.pt \
+  data=data/dataset/dataset.yaml \
+  imgsz=640 \
+  epochs=100 \
+  batch=16
+```
+
+## Updating Prompts and Regenerating Labels
+
+1. Edit `configs/prompts.yaml`.
+2. Re-run `scripts/auto_annotate_sam3.py` on your image directory.
+3. Re-run `scripts/split_train_val.py` to refresh train/val and `dataset.yaml`.
