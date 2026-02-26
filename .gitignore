@@ -1,0 +1,5 @@
+data/raw_bags/*
+!data/raw_bags/.gitkeep
+data/frames/*
+!data/frames/.gitkeep
+

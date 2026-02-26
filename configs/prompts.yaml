@@ -1,0 +1,32 @@
+drivable_area:
+  - "drivable road"
+  - "asphalt road"
+  - "parking lot pavement"
+  - "indoor floor"
+  - "floor"
+  - "pavement"
+stairs:
+  - "stairs"
+  - "stair steps"
+  - "staircase"
+  - "steps"
+  - "escalator"
+  - "escalator steps"
+guardrail:
+  - "guardrail"
+  - "railing"
+  - "handrail"
+  - "safety barrier"
+  - "fence"
+  - "chain-link fence"
+other_obstacle:
+  - "wall"
+  - "door"
+  - "cabinet"
+  - "sofa"
+  - "table"
+  - "chair"
+  - "curb"
+  - "box"
+  - "obstacle"
+

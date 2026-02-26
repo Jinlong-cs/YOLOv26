@@ -1,0 +1,5 @@
+roi: "lower_center"
+min_area_ratio: 0.02
+min_conf: 0.25
+consecutive_frames: 3
+
