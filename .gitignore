@@ -19,3 +19,10 @@ __pycache__/
 
 # Virtual env
 .venv/
+
+# Self-test generated artifacts
+data/self_test/images_all/
+data/self_test/labels_all/
+data/self_test/labels_pred/
+data/self_test/previews/
+data/self_test/ds/
