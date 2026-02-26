@@ -1,119 +1,66 @@
-# YOLOv26 Milestone 0
+# YOLOv26 Segmentation Pipeline (ROS2 -> SAM3 -> YOLO)
 
-Scaffold for a 4-class segmentation pipeline with ROS2 bag frame extraction, SAM3 auto-annotation, dataset split, and YOLO training.
+This repository provides an end-to-end segmentation data pipeline:
 
-## Class Contract (Must Stay Stable)
+1. Extract RGB frames from ROS2 bag files.
+2. Auto-label masks with Ultralytics SAM3 using multi-text prompts in one call per image.
+3. Export Ultralytics YOLO segmentation polygon labels.
+4. Split train/val and generate `dataset.yaml`.
+5. Visualize labels for sanity checks.
+6. Run YOLO segmentation smoke training.
 
-Ultralytics `names` order:
+## Fixed Class Contract (Do Not Reorder)
+
+Class order is fixed and must stay append-only:
 
 - `0`: `drivable_area`
 - `1`: `stairs`
-- `2`: `guardrail` (includes fence/railing/handrail)
-- `3`: `other_obstacle` (bucket class for non-drivable obstacles)
+- `2`: `guardrail` (fence/railing/handrail included)
+- `3`: `other_obstacle` (bucket class for all other obstacles)
 
-Overlap priority for pixel-level conflicts: `stairs > other_obstacle > guardrail > drivable_area`  
-Priority list: `[1,3,2,0]`
+Pixel overlap priority (high -> low):
 
-Warning: **NEVER reorder class names. Only append new classes later.**
+- `stairs > other_obstacle > guardrail > drivable_area`
+- `priority: [1,3,2,0]`
 
-## Prompt Source of Truth
+Important: never reorder existing class names. Only append new classes in the future.
 
-All prompt edits happen in `configs/prompts.yaml`. No code changes are needed for prompt updates.
+## Vast.ai Notes
 
-## Environment
+- Recommended base: Ubuntu 22.04 container.
+- Install ROS2 Humble in-container for rosbag extraction.
+- Keep extraction/labeling at native RGB resolution (expected `640x352`) with no resizing.
 
-Suggested Vast.ai container:
-
-- Ubuntu 22.04 base
-- PyTorch CUDA runtime image
-- Install ROS2 Humble in-container
-
-Install Python dependencies:
+## Install
 
 ```bash
 pip install -U ultralytics opencv-python numpy pyyaml tqdm
 ```
 
-If SAM3 import fails due to `clip` conflicts:
+If SAM3 raises CLIP conflicts:
 
 ```bash
 pip uninstall -y clip
 pip install -U git+https://github.com/ultralytics/CLIP.git
 ```
 
-## End-to-End Steps
+## Configs
 
-1. Environment check
+- Class and priority: `configs/classes.yaml`
+- Prompt groups: `configs/prompts.yaml`
+- Parking logic knobs: `configs/parking_logic.yaml`
 
-```bash
-python3 scripts/env_check.py
-```
+Prompts are editable in `configs/prompts.yaml` without code changes.
 
-2. Extract RGB JPG frames from ROS2 bag (keep native `640x352`, no resize)
-
-```bash
-python3 scripts/extract_rosbag_frames.py \
-  --bag data/raw_bags/<bag_dir> \
-  --topic /camera/image_rect_color \
-  --output-dir data/frames
-```
-
-3. Auto-annotate with SAM3 multi-prompts (B approach)
+## End-to-End Commands (M0 Placeholders)
 
 ```bash
-python3 scripts/auto_annotate_sam3.py \
-  --frames-dir data/frames \
-  --classes configs/classes.yaml \
-  --prompts configs/prompts.yaml \
-  --output-dir data/labels
+python scripts/env_check.py
+python scripts/self_test_make_dummy_dataset.py
+python scripts/extract_rosbag_frames.py --help
+python scripts/auto_annotate_sam3.py --help
+python scripts/split_train_val.py --help
+python scripts/visualize_labels.py --help
 ```
 
-4. Split train/val and create `dataset.yaml`
-
-```bash
-python3 scripts/split_train_val.py \
-  --frames-dir data/frames \
-  --labels-dir data/labels \
-  --output-dir data/dataset \
-  --classes configs/classes.yaml
-```
-
-5. Train YOLOv26 segmentation
-
-```bash
-yolo segment train \
-  data=data/dataset/dataset.yaml \
-  model=yolo11n-seg.pt \
-  imgsz=640 \
-  epochs=100
-```
-
-6. Visualize labels
-
-```bash
-python3 scripts/visualize_labels.py \
-  --images-dir data/dataset/images/val \
-  --labels-dir data/dataset/labels/val \
-  --output-dir data/viz \
-  --classes configs/classes.yaml
-```
-
-## Repository Layout
-
-```text
-configs/
-  classes.yaml
-  prompts.yaml
-  parking_logic.yaml
-scripts/
-  env_check.py
-  extract_rosbag_frames.py
-  auto_annotate_sam3.py
-  split_train_val.py
-  visualize_labels.py
-data/
-  raw_bags/.gitkeep
-  frames/.gitkeep
-README.md
-requirements.txt
-```
+These are scaffold commands in M0 and are finalized in later milestones.

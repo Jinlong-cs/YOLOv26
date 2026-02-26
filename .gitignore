@@ -1,5 +1,21 @@
-data/raw_bags/*
+# Data outputs
+data/raw_bags/
 !data/raw_bags/.gitkeep
-data/frames/*
+data/frames/
 !data/frames/.gitkeep
 
+# Training outputs
+runs/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Model/export artifacts
+*.pt
+*.onnx
+*.engine
+*.zip
+
+# Virtual env
+.venv/
