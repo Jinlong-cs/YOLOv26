@@ -43,6 +43,40 @@ pip uninstall -y clip
 pip install -U git+https://github.com/ultralytics/CLIP.git
 ```
 
+## Environment Bootstrap (New Container)
+
+Run dependency check first:
+
+```bash
+bash scripts/bootstrap_env.sh --check
+```
+
+Install or repair Python stack (idempotent):
+
+```bash
+bash scripts/bootstrap_env.sh
+```
+
+If ROS2 bag reading deps are missing (`rosbag2_py` / `cv_bridge`), install ROS2 Humble on Ubuntu 22.04:
+
+```bash
+bash scripts/install_ros2_humble.sh
+source /opt/ros/humble/setup.bash
+```
+
+Verify environment:
+
+```bash
+python3 scripts/env_check.py
+```
+
+Optional W&B online logging:
+
+```bash
+export WANDB_API_KEY=<your_api_key>
+wandb login
+```
+
 ## Configs
 
 - Classes + overlap priority: `configs/classes.yaml`

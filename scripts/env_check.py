@@ -94,11 +94,35 @@ def print_package_info() -> list[str]:
 
     cv2_mod, cv_err = safe_import("cv2")
     if cv2_mod is None:
-        print("  opencv-python (cv2): missing")
-        print("  install tip: pip install -U opencv-python")
+        print("  cv2: missing")
+        print("  install tip: pip install -U opencv-python-headless")
         warnings.append(f"cv2 import failed: {cv_err}")
     else:
-        print(f"  opencv-python: {getattr(cv2_mod, '__version__', 'unknown')}")
+        print(f"  cv2: {getattr(cv2_mod, '__version__', 'unknown')}")
+
+    onnx_mod, onnx_err = safe_import("onnx")
+    if onnx_mod is None:
+        print("  onnx: missing")
+        print("  install tip: pip install -U onnx")
+        warnings.append(f"onnx import failed: {onnx_err}")
+    else:
+        print(f"  onnx: {getattr(onnx_mod, '__version__', 'unknown')}")
+
+    ort_mod, ort_err = safe_import("onnxruntime")
+    if ort_mod is None:
+        print("  onnxruntime: missing")
+        print("  install tip: pip install -U onnxruntime")
+        warnings.append(f"onnxruntime import failed: {ort_err}")
+    else:
+        print(f"  onnxruntime: {getattr(ort_mod, '__version__', 'unknown')}")
+
+    wandb_mod, wandb_err = safe_import("wandb")
+    if wandb_mod is None:
+        print("  wandb: missing")
+        print("  install tip: pip install -U wandb")
+        warnings.append(f"wandb import failed: {wandb_err}")
+    else:
+        print(f"  wandb: {getattr(wandb_mod, '__version__', 'unknown')} (login optional)")
 
     _, sam3_err = safe_import("ultralytics.models.sam", "SAM3SemanticPredictor")
     if sam3_err is None:
@@ -122,7 +146,7 @@ def print_ros2_info() -> list[str]:
         print("  rosbag2_py: available")
     else:
         print("  rosbag2_py: missing")
-        print("  install tip: source ROS2 Humble and install ros-humble-rosbag2* packages")
+        print("  install tip: bash scripts/install_ros2_humble.sh")
         warnings.append(f"rosbag2_py import failed: {rosbag_err}")
 
     _, cv_bridge_err = safe_import("cv_bridge")
@@ -130,7 +154,7 @@ def print_ros2_info() -> list[str]:
         print("  cv_bridge: available")
     else:
         print("  cv_bridge: missing")
-        print("  install tip: sudo apt install ros-humble-cv-bridge")
+        print("  install tip: bash scripts/install_ros2_humble.sh")
         warnings.append(f"cv_bridge import failed: {cv_bridge_err}")
 
     return warnings
