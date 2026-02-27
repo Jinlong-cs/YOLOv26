@@ -134,6 +134,35 @@ python3 scripts/onnx_sanity_check.py \
   --device cpu
 ```
 
+## RDK X5 PTQ Compile
+
+Generate a deterministic calibration subset (50 images):
+
+```bash
+python3 rdkx5/calib/make_calib_list.py \
+  --images_dir data/datasets_ultra/unified_4class/images/train \
+  --n 50 \
+  --out_dir artifacts/ptq/calibration
+```
+
+Preprocess calibration blobs and run PTQ compile:
+
+```bash
+bash rdkx5/ptq/run_ptq.sh
+```
+
+Outputs:
+
+- Calibration images/list: `artifacts/ptq/calibration/`
+- Calibration blobs (`.rgbchw`): `artifacts/ptq/calibration/calibration_data/`
+- Generated mapper config: `artifacts/ptq/config.generated.yaml`
+- PTQ/compile log: `artifacts/ptq/ptq_compile.log`
+- Compiled model artifacts (`.bin`/`.hbm` when toolchain is installed): `artifacts/ptq/compiled/`
+- Model info (`hb_model_info` output if available): `artifacts/ptq/model_info.txt`
+
+If `hb_mapper` is not installed, the script exits gracefully with install hints and writes
+`artifacts/ptq/compiled/SKIPPED.txt`.
+
 ## W&B Setup
 
 ```bash

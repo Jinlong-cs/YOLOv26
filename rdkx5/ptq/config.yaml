@@ -1,0 +1,30 @@
+model_parameters:
+  # run_ptq.sh rewrites this to an absolute ONNX path.
+  onnx_model: "artifacts/export/best_op11_640x352.onnx"
+  march: "bayes-e"
+  layer_out_dump: false
+  # Workspace for hb_mapper internals.
+  working_dir: "artifacts/ptq/workspace/bpu_model_output"
+  # run_ptq.sh rewrites this based on ONNX basename and input size.
+  output_model_file_prefix: "best_op11_640x352_bayese_640x352_nv12"
+
+input_parameters:
+  input_name: ""
+  input_type_rt: "nv12"
+  input_type_train: "rgb"
+  input_layout_train: "NCHW"
+  norm_type: "data_scale"
+  scale_value: 0.003921568627451
+
+calibration_parameters:
+  # run_ptq.sh rewrites this to absolute calibration_data path.
+  cal_data_dir: "artifacts/ptq/calibration/calibration_data"
+  cal_data_type: "float32"
+  calibration_type: "default"
+  optimization: "set_Softmax_input_int8,set_Softmax_output_int8"
+
+compiler_parameters:
+  jobs: 8
+  compile_mode: "latency"
+  debug: true
+  optimize_level: "O3"
