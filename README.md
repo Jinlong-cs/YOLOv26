@@ -171,6 +171,46 @@ Outputs:
 - `artifacts/preprocess/preprocess_contract.json`
 - `artifacts/preprocess/preprocess_example.png`
 
+## Calibration Pack (for RDK X5 PTQ later)
+
+This step does not require Horizon toolchain. It prepares deterministic calibration data
+from existing training images with the same fixed resize target `640x352`.
+
+```bash
+python3 rdkx5/calib/make_calib_pack.py \
+  --images_dir data/datasets_ultra/unified_4class/images/train \
+  --n 200 \
+  --out_dir artifacts/calibration \
+  --seed 0 \
+  --format jpg \
+  --resize 640 352 \
+  --write_nv12 false
+```
+
+Outputs:
+
+- `artifacts/calibration/images/`
+- `artifacts/calibration/calib_list.txt`
+- `artifacts/calibration/calib_manifest.csv`
+
+Optional NV12 generation:
+
+```bash
+python3 rdkx5/calib/make_calib_pack.py \
+  --images_dir data/datasets_ultra/unified_4class/images/train \
+  --n 200 \
+  --out_dir artifacts/calibration \
+  --seed 0 \
+  --format jpg \
+  --resize 640 352 \
+  --write_nv12 true
+```
+
+This additionally writes:
+
+- `artifacts/calibration/nv12/`
+- `artifacts/calibration/calib_list_nv12.txt`
+
 ## W&B Setup
 
 ```bash
