@@ -163,6 +163,28 @@ Outputs:
 If `hb_mapper` is not installed, the script exits gracefully with install hints and writes
 `artifacts/ptq/compiled/SKIPPED.txt`.
 
+## RDK X5 Python Deploy Test
+
+Run inference on one image or a directory using compiled artifact (`.bin/.hbm`) when
+RDK runtime libs are available. In this container, the script can fall back to ONNX for
+pipeline validation while keeping the same classes/output structure.
+
+```bash
+python3 rdkx5/deploy_py/infer.py \
+  --model artifacts/ptq/compiled/<artifact>.bin \
+  --input data/datasets_ultra/unified_4class/images/val \
+  --max_n 5 \
+  --out_dir artifacts/deploy_test/py \
+  --classes configs/classes.yaml \
+  --fallback_model artifacts/export/best_op11_640x352.onnx
+```
+
+Outputs:
+
+- Overlay images: `artifacts/deploy_test/py/overlays/`
+- Per-image JSON: `artifacts/deploy_test/py/results/`
+- Run summary (backend/FPS/timing): `artifacts/deploy_test/py/summary.json`
+
 ## W&B Setup
 
 ```bash
