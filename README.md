@@ -565,6 +565,84 @@ python3 scripts/visualize_labels.py \
   --max_n 50
 ```
 
+9. Smoke train on `unified_4class_v2` (W&B optional):
+
+```bash
+# Optional: enable online W&B logging
+export WANDB_API_KEY=<your_api_key>
+wandb login
+
+bash scripts/train_smoke_v2.sh
+```
+
+## Self-Data Enhancement Pipeline (M14-M18)
+
+Run these in order on a new container:
+
+```bash
+# M14 bootstrap
+bash scripts/bootstrap_env.sh --check
+bash scripts/bootstrap_env.sh
+python3 scripts/env_check.py
+
+# M15 bag -> frames
+python3 scripts/extract_selfdata_frames.py \
+  --bag_dir data/raw_bags/<BAG_DIR> \
+  --out_images data/self_data/frames/images_all \
+  --index_csv data/self_data/frames/index.csv \
+  --stride 5 \
+  --max_frames 5000
+
+# M16 SAM3 labels
+python3 scripts/auto_annotate_sam3.py \
+  --images data/self_data/frames/images_all \
+  --labels data/self_data/frames/labels_all \
+  --classes configs/classes.yaml \
+  --prompts configs/prompts.yaml \
+  --model weights/sam3.pt \
+  --conf 0.25 \
+  --preview_dir data/self_data/frames/previews_all \
+  --max_images 200 \
+  --log_json data/self_data/frames/m3_self_log.json
+
+python3 scripts/auto_annotate_sam3.py \
+  --images data/self_data/frames/images_all \
+  --labels data/self_data/frames/labels_all \
+  --classes configs/classes.yaml \
+  --prompts configs/prompts.yaml \
+  --model weights/sam3.pt \
+  --conf 0.25 \
+  --preview_dir data/self_data/frames/previews_all \
+  --log_json data/self_data/frames/m3_full_log.json
+
+python3 scripts/selfdata_label_stats.py \
+  --labels_dir data/self_data/frames/labels_all \
+  --out_md logs/selfdata_label_stats.md \
+  --out_json logs/selfdata_label_stats.json
+
+# M17 merge + stairs-aware split
+python3 tools/dataset_convert/merge_selfdata_into_unified.py \
+  --unified_images data/datasets_ultra/unified_4class/images_all \
+  --unified_labels data/datasets_ultra/unified_4class/labels_all \
+  --self_images data/self_data/frames/images_all \
+  --self_labels data/self_data/frames/labels_all \
+  --out_root data/datasets_ultra/unified_4class_v2
+
+python3 tools/dataset_convert/stratified_split_by_stairs.py \
+  --images_all data/datasets_ultra/unified_4class_v2/images_all \
+  --labels_all data/datasets_ultra/unified_4class_v2/labels_all \
+  --out_root data/datasets_ultra/unified_4class_v2 \
+  --classes configs/classes.yaml \
+  --write_dataset_yaml data/datasets_ultra/unified_4class_v2/dataset.yaml \
+  --split_report data/datasets_ultra/unified_4class_v2/split_report.md \
+  --val_ratio 0.1 \
+  --seed 0 \
+  --min_val_stairs 50
+
+# M18 smoke train
+bash scripts/train_smoke_v2.sh
+```
+
 ## Smoke Test Training
 
 Run end-to-end smoke training (1 epoch, best effort):
