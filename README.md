@@ -211,6 +211,33 @@ This additionally writes:
 - `artifacts/calibration/nv12/`
 - `artifacts/calibration/calib_list_nv12.txt`
 
+## ONNX inference demo (no toolchain)
+
+Run ONNX inference + auto schema parsing + mask reconstruction + visualization:
+
+```bash
+python3 scripts/onnx_infer_and_vis.py \
+  --onnx artifacts/export/best_op11_640x352.onnx \
+  --input data/datasets_ultra/unified_4class/images/val \
+  --max_n 20 \
+  --out_dir artifacts/onnx_demo \
+  --conf 0.25 \
+  --dump_schema
+```
+
+Outputs:
+
+- Overlay images: `artifacts/onnx_demo/overlays/`
+- Per-image JSON: `artifacts/onnx_demo/json/`
+- Optional stairs risk JSON: `artifacts/onnx_demo/risk/`
+- Run summary: `artifacts/onnx_demo/summary.json`
+
+Notes:
+
+- The script auto-detects `output0` schema using plausibility heuristics.
+- Use `--dump_schema` to print selected layout and candidate evidence.
+- If schema confidence is low, it falls back to L1 (`xyxy, conf, cls_id, coeffs`) and prints raw row samples.
+
 ## W&B Setup
 
 ```bash
