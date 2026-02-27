@@ -34,6 +34,8 @@ mapping_rules:
     stairs: []
     drivable_area: []
     guardrail: []
+  ignore_raw_ids:
+    - 0
   default_class: other_obstacle
 notes:
   - Generate logs/ade20k_class_list.csv via discovery for manual mapping edits.

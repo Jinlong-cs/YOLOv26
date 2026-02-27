@@ -67,6 +67,40 @@ Outputs:
 - `logs/kitti_samples.txt`
 - `logs/ade20k_class_list.csv` (for mapping YAML edits)
 
+## Convert ADE20K/KITTI to Unified 4-Class YOLO-Seg
+
+Run conversion on a quick subset first:
+
+```bash
+python3 tools/dataset_convert/convert_ade20k_to_yolo_seg.py \
+  --map configs/dataset_maps/ade20k_map.yaml \
+  --max_samples 200 \
+  --clean
+
+python3 tools/dataset_convert/convert_kitti_semantic_to_yolo_seg.py \
+  --map configs/dataset_maps/kitti_semantic_map.yaml \
+  --max_samples 200 \
+  --clean
+
+python3 tools/dataset_convert/merge_datasets.py \
+  --ade_root data/datasets_ultra/ade20k_4class \
+  --kitti_root data/datasets_ultra/kitti_4class \
+  --out_root data/datasets_ultra/unified_4class \
+  --val_ratio 0.1 \
+  --seed 0 \
+  --copy true \
+  --clean
+
+python3 tools/dataset_convert/sanity_check_dataset.py \
+  --images_dir data/datasets_ultra/unified_4class/images_all \
+  --labels_dir data/datasets_ultra/unified_4class/labels_all \
+  --viz_dir data/datasets_ultra/unified_4class/viz_samples \
+  --num_viz 20 \
+  --report logs/dataset_convert_report.md
+```
+
+For full conversion, omit `--max_samples`.
+
 ## Quick Pipeline Check (No ROS Bag Required)
 
 ```bash
