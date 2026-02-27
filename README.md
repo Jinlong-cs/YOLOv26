@@ -688,6 +688,41 @@ Smoke train v3:
 bash scripts/train_smoke_v3.sh
 ```
 
+Formal training on `unified_4class_v3`:
+
+```bash
+# 80 epochs
+yolo task=segment mode=train \
+  model=yolo26n-seg.pt \
+  data=data/datasets_ultra/unified_4class_v3/dataset.yaml \
+  imgsz=640 \
+  epochs=80 \
+  batch=16 \
+  device=0 \
+  project=wheelchair_stairs_seg \
+  name=unified4class_v3_e80
+
+# 100 epochs
+yolo task=segment mode=train \
+  model=yolo26n-seg.pt \
+  data=data/datasets_ultra/unified_4class_v3/dataset.yaml \
+  imgsz=640 \
+  epochs=100 \
+  batch=16 \
+  device=0 \
+  project=wheelchair_stairs_seg \
+  name=unified4class_v3_e100
+```
+
+Optional W&B logging:
+
+```bash
+export WANDB_API_KEY=<your_api_key>
+wandb login
+```
+
+With `wandb` installed and login complete, Ultralytics will log runs automatically.
+
 ## Smoke Test Training
 
 Run end-to-end smoke training (1 epoch, best effort):
