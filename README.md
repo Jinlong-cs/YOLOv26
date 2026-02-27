@@ -237,6 +237,29 @@ Notes:
 - The script auto-detects `output0` schema using plausibility heuristics.
 - Use `--dump_schema` to print selected layout and candidate evidence.
 - If schema confidence is low, it falls back to L1 (`xyxy, conf, cls_id, coeffs`) and prints raw row samples.
+- Yellow box is `ROI(lower_center)`, not a stairs detection box.
+- `stairs` detection boxes are only drawn when `stairs_det > 0`.
+
+Read fixed summary schema:
+
+```bash
+python - << 'PY'
+import json
+d=json.load(open("artifacts/onnx_demo/summary.json"))
+print(d["num_images"], d["avg_dets_per_image"], d["class_counts"], d["risk_over_threshold"])
+PY
+```
+
+Inspect risk JSON for one image (`roi_xyxy` + `stairs_det`):
+
+```bash
+python - << 'PY'
+import json, glob
+p=sorted(glob.glob("artifacts/onnx_demo/risk/*.json"))[0]
+d=json.load(open(p))
+print(p, d["roi_xyxy"], d["stairs_det"], d["stairs_mask_area_ratio"])
+PY
+```
 
 ## W&B Setup
 

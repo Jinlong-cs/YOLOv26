@@ -102,6 +102,11 @@ def _save_proto_debug_image(proto: np.ndarray, out_path: Path) -> None:
 def _draw_overlay(
     image_bgr: np.ndarray,
     detections: list[dict[str, Any]],
+    class_names: list[str],
+    roi_xyxy: list[int] | None,
+    roi_preset: str,
+    stairs_ratio: float,
+    stairs_det: int,
     alpha: float = 0.35,
 ) -> np.ndarray:
     vis = image_bgr.copy()
@@ -121,7 +126,7 @@ def _draw_overlay(
         color = COLORS[cid % len(COLORS)]
         x1, y1, x2, y2 = [int(round(v)) for v in det["bbox_xyxy"]]
         cv2.rectangle(vis, (x1, y1), (x2, y2), color, 2)
-        label = f"{det['class_name']}:{det['conf']:.2f}"
+        label = f"{det['class_name']}:{det['conf']:.2f} [{x1},{y1},{x2},{y2}]"
         cv2.putText(
             vis,
             label,
@@ -132,6 +137,37 @@ def _draw_overlay(
             2,
             cv2.LINE_AA,
         )
+
+    # Draw ROI with clearly different style from detection boxes.
+    if roi_xyxy is not None:
+        rx1, ry1, rx2, ry2 = [int(v) for v in roi_xyxy]
+        roi_color = (0, 255, 255)  # yellow
+        cv2.rectangle(vis, (rx1, ry1), (rx2, ry2), roi_color, 3)
+        roi_label = f"ROI({roi_preset})"
+        cv2.putText(vis, roi_label, (rx1, max(18, ry1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 0, 0), 4, cv2.LINE_AA)
+        cv2.putText(vis, roi_label, (rx1, max(18, ry1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.65, roi_color, 2, cv2.LINE_AA)
+
+    # Top-left stats panel.
+    det_total = len(detections)
+    det_by_class = {str(i): 0 for i in range(len(class_names))}
+    for det in detections:
+        det_by_class[str(int(det["class_id"]))] += 1
+
+    panel_lines = [
+        f"det_total={det_total}",
+        f"det_by_class={det_by_class}",
+        f"stairs_det={stairs_det}",
+    ]
+    ratio_msg = f"stairs_roi_ratio={stairs_ratio:.4f} (stairs_det={stairs_det})"
+    if stairs_det == 0:
+        ratio_msg += " (no stairs detected -> ratio=0)"
+    panel_lines.append(ratio_msg)
+
+    y = 22
+    for line in panel_lines:
+        cv2.putText(vis, line, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 4, cv2.LINE_AA)
+        cv2.putText(vis, line, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2, cv2.LINE_AA)
+        y += 22
     return vis
 
 
@@ -143,22 +179,25 @@ def _risk_from_detections(
 ) -> dict[str, Any]:
     roi = roi_mask(roi_preset, width, height)
     stairs_union = np.zeros((height, width), dtype=bool)
+    stairs_det = 0
     for det in detections:
         if int(det["class_id"]) == 1:
+            stairs_det += 1
             m = det.get("mask_bin")
             if isinstance(m, np.ndarray) and m.shape == stairs_union.shape:
                 stairs_union |= m.astype(bool)
 
     inter = np.logical_and(stairs_union, roi)
-    roi_area = int(roi.sum())
-    stairs_roi_area = int(inter.sum())
-    ratio = float(stairs_roi_area / max(1, roi_area))
+    roi_pixels = int(roi.sum())
+    stairs_mask_pixels_in_roi = int(inter.sum())
+    ratio = float(stairs_mask_pixels_in_roi / max(1, roi_pixels))
     x1, y1, x2, y2 = roi_rect(roi_preset, width, height)
     return {
         "roi_preset": roi_preset,
         "roi_xyxy": [x1, y1, x2, y2],
-        "roi_area": roi_area,
-        "stairs_roi_area": stairs_roi_area,
+        "stairs_det": int(stairs_det),
+        "stairs_mask_pixels_in_roi": int(stairs_mask_pixels_in_roi),
+        "roi_pixels": int(roi_pixels),
         "stairs_mask_area_ratio": ratio,
     }
 
@@ -228,6 +267,7 @@ def main() -> int:
     risk_exceed = 0
     processed = 0
     total_det = 0
+    class_counts_total = {str(i): 0 for i in range(nc)}
     for idx, img_path in enumerate(images):
         img_bgr = cv2.imread(str(img_path), cv2.IMREAD_COLOR)
         if img_bgr is None:
@@ -257,27 +297,36 @@ def main() -> int:
 
         total_det += len(detections)
         processed += 1
+        det_by_class_img = {str(i): 0 for i in range(nc)}
+        for d in detections:
+            cid = str(int(d["class_id"]))
+            det_by_class_img[cid] += 1
+            class_counts_total[cid] += 1
+        stairs_det_img = int(det_by_class_img.get("1", 0))
 
-        vis_base = cv2.resize(img_bgr, (640, 352), interpolation=cv2.INTER_LINEAR)
-        vis = _draw_overlay(vis_base, detections)
-
-        risk_info = None
+        risk_info = {
+            "roi_preset": args.roi_preset,
+            "roi_xyxy": list(roi_rect(args.roi_preset, 640, 352)),
+            "stairs_det": stairs_det_img,
+            "stairs_mask_pixels_in_roi": 0,
+            "roi_pixels": int(roi_mask(args.roi_preset, 640, 352).sum()),
+            "stairs_mask_area_ratio": 0.0,
+        }
         if args.risk:
             risk_info = _risk_from_detections(detections, 640, 352, args.roi_preset)
             if risk_info["stairs_mask_area_ratio"] >= args.risk_thr:
                 risk_exceed += 1
-            x1, y1, x2, y2 = risk_info["roi_xyxy"]
-            cv2.rectangle(vis, (x1, y1), (x2, y2), (0, 255, 255), 2)
-            cv2.putText(
-                vis,
-                f"stairs_roi_ratio={risk_info['stairs_mask_area_ratio']:.4f}",
-                (10, 22),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                (0, 255, 255),
-                2,
-                cv2.LINE_AA,
-            )
+
+        vis_base = cv2.resize(img_bgr, (640, 352), interpolation=cv2.INTER_LINEAR)
+        vis = _draw_overlay(
+            vis_base,
+            detections,
+            class_names=class_names,
+            roi_xyxy=risk_info["roi_xyxy"],
+            roi_preset=args.roi_preset,
+            stairs_ratio=float(risk_info["stairs_mask_area_ratio"]),
+            stairs_det=int(risk_info["stairs_det"]),
+        )
 
         out_overlay = overlays_dir / f"{img_path.stem}.jpg"
         cv2.imwrite(str(out_overlay), vis)
@@ -309,10 +358,14 @@ def main() -> int:
         if args.risk and risk_info is not None:
             risk_payload = {
                 "image": str(img_path),
+                "roi_preset": str(risk_info["roi_preset"]),
+                "roi_xyxy": [int(v) for v in risk_info["roi_xyxy"]],
+                "stairs_det": int(risk_info["stairs_det"]),
+                "stairs_mask_pixels_in_roi": int(risk_info["stairs_mask_pixels_in_roi"]),
+                "roi_pixels": int(risk_info["roi_pixels"]),
                 "stairs_mask_area_ratio": float(risk_info["stairs_mask_area_ratio"]),
                 "risk_threshold": float(args.risk_thr),
                 "risk_exceeded": bool(risk_info["stairs_mask_area_ratio"] >= args.risk_thr),
-                "roi": risk_info,
             }
             (risk_dir / f"{img_path.stem}.json").write_text(
                 json.dumps(risk_payload, indent=2, ensure_ascii=False),
@@ -326,6 +379,17 @@ def main() -> int:
             print(f"[INFO] {idx+1:04d}/{len(images):04d} {img_path.name} det={len(det_json)}")
 
     summary = {
+        "num_images": int(processed),
+        "avg_dets_per_image": float((float(total_det) / processed) if processed > 0 else 0.0),
+        "class_counts": {str(k): int(v) for k, v in class_counts_total.items()},
+        "risk_over_threshold": int(risk_exceed),
+        "risk_threshold": float(args.risk_thr),
+        "roi_preset": str(args.roi_preset),
+        "schema_chosen": str(schema.name),
+        "notes": (
+            "stairs_mask_area_ratio is computed as stairs mask pixels inside ROI divided by ROI pixels; "
+            "when stairs_det=0, ratio is expected to be 0."
+        ),
         "onnx": str(onnx_path),
         "input": str(input_path),
         "images_requested": len(images),
@@ -341,7 +405,7 @@ def main() -> int:
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print("[INFO] ---- ONNX demo summary ----")
-    print(f"[INFO] processed={processed}, total_det={total_det}, avg_det={summary['avg_det_per_image']:.2f}")
+    print(f"[INFO] processed={processed}, total_det={total_det}, avg_det={summary['avg_dets_per_image']:.2f}")
     if args.risk:
         print(f"[INFO] stairs risk exceeded {risk_exceed}/{processed} images (thr={args.risk_thr})")
     print(f"[INFO] overlays: {overlays_dir}")
