@@ -146,6 +146,31 @@ python3 scripts/onnx_sanity_check.py \
 
 The JSON report includes per-image output stats for PT/ONNX, finite checks, output count, and shape stability.
 
+## Preprocess Contract (MUST match deployment/PTQ)
+
+Authoritative implementation is in `tools/preprocess.py` and is reused by sanity checks.
+
+Contract details:
+
+- Input: OpenCV-loaded `BGR uint8`
+- Resize: direct `cv2.INTER_LINEAR` to `640x352` (WxH), no letterbox
+- Color: `BGR -> RGB`
+- Normalize: `float32 / 255.0` to `[0, 1]`
+- Layout: `NCHW`, with batch shape `(1, 3, 352, 640)`
+
+Run contract check:
+
+```bash
+python3 scripts/check_preprocess_contract.py \
+  --image data/datasets_ultra/unified_4class/images/val/ade20k_ADE_train_00000005.jpg \
+  --out artifacts/preprocess/preprocess_contract.json
+```
+
+Outputs:
+
+- `artifacts/preprocess/preprocess_contract.json`
+- `artifacts/preprocess/preprocess_example.png`
+
 ## W&B Setup
 
 ```bash

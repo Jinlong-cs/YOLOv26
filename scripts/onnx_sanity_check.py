@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,12 @@ import numpy as np
 import onnxruntime as ort
 import torch
 from ultralytics import YOLO
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.preprocess import preprocess_bgr
 
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp"}
@@ -34,13 +41,6 @@ def parse_args() -> argparse.Namespace:
 def _collect_images(images_dir: Path, max_n: int) -> list[Path]:
     images = sorted([p for p in images_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS])
     return images[:max_n]
-
-
-def _preprocess_bgr(img_bgr: np.ndarray, img_w: int, img_h: int) -> np.ndarray:
-    resized = cv2.resize(img_bgr, (img_w, img_h), interpolation=cv2.INTER_LINEAR)
-    rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
-    chw = np.transpose(rgb.astype(np.float32) / 255.0, (2, 0, 1))
-    return np.expand_dims(chw, axis=0)
 
 
 def _flatten_tensor_outputs(x: Any) -> list[np.ndarray]:
@@ -135,7 +135,13 @@ def main() -> int:
             if img_bgr is None:
                 print(f"[WARN] Failed to read image: {img_path}")
                 continue
-            inp = _preprocess_bgr(img_bgr, args.img_w, args.img_h).astype(np.float32)
+            inp = preprocess_bgr(
+                img_bgr,
+                w=args.img_w,
+                h=args.img_h,
+                to_tensor="numpy",
+                add_batch=True,
+            ).astype(np.float32)
 
             pt_inp = torch.from_numpy(inp).to(device)
             pt_raw = pt_model(pt_inp)
