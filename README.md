@@ -643,6 +643,45 @@ python3 tools/dataset_convert/stratified_split_by_stairs.py \
 bash scripts/train_smoke_v2.sh
 ```
 
+## Build unified_4class_v3 (SELF + KITTI only)
+
+`unified_4class_v3` is designed for deployment domain relevance:
+
+- Uses only self-collected bag+SAM3 data and KITTI-4class converted data.
+- Explicitly excludes ADE20K from both train and val.
+- Keeps fixed class order `0..3` unchanged.
+
+Build + split + visualize:
+
+```bash
+python3 tools/dataset_convert/build_unified_v3_self_kitti.py \
+  --out_root data/datasets_ultra/unified_4class_v3
+
+python3 tools/dataset_convert/stratified_split_v3.py \
+  --images_all data/datasets_ultra/unified_4class_v3/images_all \
+  --labels_all data/datasets_ultra/unified_4class_v3/labels_all \
+  --manifest_csv data/datasets_ultra/unified_4class_v3/manifest.csv \
+  --out_root data/datasets_ultra/unified_4class_v3 \
+  --classes configs/classes.yaml \
+  --val_ratio 0.1 \
+  --seed 0 \
+  --copy true
+
+python3 scripts/visualize_labels.py \
+  --images_dir data/datasets_ultra/unified_4class_v3/images/val \
+  --labels_dir data/datasets_ultra/unified_4class_v3/labels/val \
+  --out_dir data/datasets_ultra/unified_4class_v3/viz_val \
+  --max_n 80 \
+  --classes configs/classes.yaml
+```
+
+Generated files:
+
+- `data/datasets_ultra/unified_4class_v3/manifest.csv`
+- `data/datasets_ultra/unified_4class_v3/dataset_stats.md`
+- `data/datasets_ultra/unified_4class_v3/split_report.md`
+- `data/datasets_ultra/unified_4class_v3/dataset.yaml`
+
 ## Smoke Test Training
 
 Run end-to-end smoke training (1 epoch, best effort):
