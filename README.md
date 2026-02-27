@@ -208,6 +208,31 @@ Notes:
 - If runtime libs are missing (common in generic x86 containers), it builds and runs in mock mode so
   preprocessing/build paths can still be validated.
 
+## End-to-End Verification (PT -> ONNX -> Compiled/Fallback)
+
+Run full compare report on 3 images:
+
+```bash
+python3 scripts/e2e_verify.py \
+  --pt artifacts/export/best.pt \
+  --onnx artifacts/export/best_op11_640x352.onnx \
+  --images_dir data/datasets_ultra/unified_4class/images/val \
+  --max_n 3 \
+  --out_dir artifacts/deploy_test \
+  --classes configs/classes.yaml \
+  --device cpu
+```
+
+Outputs:
+
+- JSON report: `artifacts/deploy_test/e2e_report.json`
+- Markdown summary: `artifacts/deploy_test/e2e_report.md`
+- Side-by-side overlays (`PT | ONNX | COMPILED`): `artifacts/deploy_test/e2e_overlays/`
+
+Reference notes:
+
+- [docs/deployment_notes.md](/workspace/YOLOv26/docs/deployment_notes.md)
+
 ## W&B Setup
 
 ```bash
