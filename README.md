@@ -682,6 +682,12 @@ Generated files:
 - `data/datasets_ultra/unified_4class_v3/split_report.md`
 - `data/datasets_ultra/unified_4class_v3/dataset.yaml`
 
+Smoke train v3:
+
+```bash
+bash scripts/train_smoke_v3.sh
+```
+
 ## Smoke Test Training
 
 Run end-to-end smoke training (1 epoch, best effort):
