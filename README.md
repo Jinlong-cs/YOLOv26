@@ -467,27 +467,73 @@ python3 scripts/extract_rosbag_frames.py \
   --write_index_csv
 ```
 
-4. Auto-label extracted frames with SAM3 (single multi-prompt call/image):
+4. Auto-label extracted frames with SAM3 (single multi-prompt call/image).
+   Run a 200-image acceptance pass first:
 
 ```bash
 python3 scripts/auto_annotate_sam3.py \
-  --images data/frames/run01 \
-  --labels data/labels/run01 \
+  --images data/self_data/frames/images_all \
+  --labels data/self_data/frames/labels_all \
   --classes configs/classes.yaml \
   --prompts configs/prompts.yaml \
-  --model sam3.pt \
+  --model weights/sam3.pt \
   --conf 0.25 \
-  --min_area 300 \
-  --epsilon_ratio 0.002 \
-  --preview_dir data/previews/run01
+  --preview_dir data/self_data/frames/previews_all \
+  --max_images 200 \
+  --log_json data/self_data/frames/m3_self_log.json
 ```
 
-5. Split dataset and write Ultralytics YAML:
+If stairs detections are too sparse in the acceptance pass, retry with lower confidence:
+
+```bash
+python3 scripts/auto_annotate_sam3.py \
+  --images data/self_data/frames/images_all \
+  --labels data/self_data/frames/labels_all \
+  --classes configs/classes.yaml \
+  --prompts configs/prompts.yaml \
+  --model weights/sam3.pt \
+  --conf 0.15 \
+  --preview_dir data/self_data/frames/previews_all \
+  --max_images 200 \
+  --log_json data/self_data/frames/m3_self_log_conf015.json
+```
+
+Then run full labeling (no `--max_images`):
+
+```bash
+python3 scripts/auto_annotate_sam3.py \
+  --images data/self_data/frames/images_all \
+  --labels data/self_data/frames/labels_all \
+  --classes configs/classes.yaml \
+  --prompts configs/prompts.yaml \
+  --model weights/sam3.pt \
+  --conf 0.25 \
+  --preview_dir data/self_data/frames/previews_all \
+  --log_json data/self_data/frames/m3_full_log.json
+```
+
+5. Label quality checks (class-id legality, per-class counts, stairs-image count):
+
+```bash
+python3 scripts/selfdata_label_stats.py \
+  --labels_dir data/self_data/frames/labels_all \
+  --out_md logs/selfdata_label_stats.md \
+  --out_json logs/selfdata_label_stats.json
+
+python3 scripts/visualize_labels.py \
+  --images_dir data/self_data/frames/images_all \
+  --labels_dir data/self_data/frames/labels_all \
+  --out_dir data/self_data/frames/viz_check \
+  --max_n 50 \
+  --classes configs/classes.yaml
+```
+
+6. Split dataset and write Ultralytics YAML:
 
 ```bash
 python3 scripts/split_train_val.py \
-  --images_all data/frames/run01 \
-  --labels_all data/labels/run01 \
+  --images_all data/self_data/frames/images_all \
+  --labels_all data/self_data/frames/labels_all \
   --out_root data/dataset \
   --val_ratio 0.1 \
   --seed 0 \
@@ -496,7 +542,7 @@ python3 scripts/split_train_val.py \
   --classes configs/classes.yaml
 ```
 
-6. Visual sanity check:
+7. Visual sanity check:
 
 ```bash
 python3 scripts/visualize_labels.py \

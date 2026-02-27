@@ -12,6 +12,10 @@ stairs:
   - "steps"
   - "escalator"
   - "escalator steps"
+  - "stairway"
+  - "stair treads"
+  - "stair risers"
+  - "stair landing"
 guardrail:
   - "guardrail"
   - "railing"
@@ -29,4 +33,3 @@ other_obstacle:
   - "curb"
   - "box"
   - "obstacle"
-
