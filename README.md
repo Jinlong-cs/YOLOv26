@@ -436,7 +436,24 @@ python3 scripts/visualize_labels.py \
 ## Real ROS2 Bag Workflow
 
 1. Put bag directory under `data/raw_bags/` (must contain `metadata.yaml`).
-2. Extract frames from your RGB topic:
+2. Extract self-data frames to `data/self_data/frames/images_all`:
+
+```bash
+python3 scripts/extract_selfdata_frames.py \
+  --bag_dir data/raw_bags/<BAG_DIR> \
+  --out_images data/self_data/frames/images_all \
+  --index_csv data/self_data/frames/index.csv \
+  --stride 5 \
+  --max_frames 5000
+```
+
+Topic selection behavior:
+
+- If `--topic` is omitted, script auto-selects `sensor_msgs/msg/Image` topic.
+- Priority is `image_rect` / `rect` topics, then other image topics.
+- Backend prefers `rosbag2_py + cv_bridge`; if missing, falls back to `rosbags` parser.
+
+3. (Alternative) Extract frames from explicit ROS2 topic with legacy extractor:
 
 ```bash
 python3 scripts/extract_rosbag_frames.py \
@@ -450,7 +467,7 @@ python3 scripts/extract_rosbag_frames.py \
   --write_index_csv
 ```
 
-3. Auto-label extracted frames with SAM3 (single multi-prompt call/image):
+4. Auto-label extracted frames with SAM3 (single multi-prompt call/image):
 
 ```bash
 python3 scripts/auto_annotate_sam3.py \
@@ -465,7 +482,7 @@ python3 scripts/auto_annotate_sam3.py \
   --preview_dir data/previews/run01
 ```
 
-4. Split dataset and write Ultralytics YAML:
+5. Split dataset and write Ultralytics YAML:
 
 ```bash
 python3 scripts/split_train_val.py \
@@ -479,7 +496,7 @@ python3 scripts/split_train_val.py \
   --classes configs/classes.yaml
 ```
 
-5. Visual sanity check:
+6. Visual sanity check:
 
 ```bash
 python3 scripts/visualize_labels.py \

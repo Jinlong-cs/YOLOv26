@@ -17,6 +17,7 @@ PACKAGES=(
   onnx
   onnxruntime
   wandb
+  rosbags
 )
 
 check_module() {
@@ -41,7 +42,7 @@ print_status() {
 print_status
 
 missing=()
-for mod in ultralytics cv2 numpy yaml tqdm onnx onnxruntime wandb; do
+for mod in ultralytics cv2 numpy yaml tqdm onnx onnxruntime wandb rosbags; do
   if ! check_module "$mod"; then
     missing+=("$mod")
   fi

@@ -3,6 +3,7 @@ data/raw_bags/
 !data/raw_bags/.gitkeep
 data/frames/
 !data/frames/.gitkeep
+data/self_data/
 data/datasets_raw/
 data/datasets_ultra/
 
