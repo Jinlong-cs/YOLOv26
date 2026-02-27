@@ -185,6 +185,29 @@ Outputs:
 - Per-image JSON: `artifacts/deploy_test/py/results/`
 - Run summary (backend/FPS/timing): `artifacts/deploy_test/py/summary.json`
 
+## RDK X5 C Deploy Build/Run
+
+Build C++ demo (and run one-image mock/real inference if an input image is found):
+
+```bash
+bash rdkx5/deploy_c/build.sh
+```
+
+Optional environment overrides:
+
+```bash
+MODEL_PATH=artifacts/ptq/compiled/<artifact>.bin \
+INPUT_PATH=data/datasets_ultra/unified_4class/images/val/<img>.jpg \
+OUT_PATH=artifacts/deploy_test/c/result.jpg \
+bash rdkx5/deploy_c/build.sh
+```
+
+Notes:
+
+- If RDK `hb_dnn` headers/libs are available, the binary will attempt to load compiled model artifacts.
+- If runtime libs are missing (common in generic x86 containers), it builds and runs in mock mode so
+  preprocessing/build paths can still be validated.
+
 ## W&B Setup
 
 ```bash
