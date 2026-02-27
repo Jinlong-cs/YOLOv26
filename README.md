@@ -101,6 +101,39 @@ python3 tools/dataset_convert/sanity_check_dataset.py \
 
 For full conversion, omit `--max_samples`.
 
+## RDK X5 Export ONNX (opset11, 640x352)
+
+Deployment/export preprocessing contract is fixed:
+
+- Direct resize to `640x352` (no letterbox).
+- Input color converted `BGR -> RGB`.
+- Normalization is `float32 / 255.0`.
+- Static ONNX input shape `NCHW = (1, 3, 352, 640)`.
+
+Export ONNX from trained `best.pt`:
+
+```bash
+python3 scripts/export_onnx_rdkx5.py \
+  --pt runs/segment/wheelchair_stairs_seg/unified4class_e100/weights/best.pt \
+  --out artifacts/export/best_op11_640x352.onnx \
+  --opset 11 \
+  --img_w 640 \
+  --img_h 352 \
+  --device cpu
+```
+
+Run PyTorch vs ONNXRuntime sanity check on 3 validation images:
+
+```bash
+python3 scripts/onnx_sanity_check.py \
+  --pt runs/segment/wheelchair_stairs_seg/unified4class_e100/weights/best.pt \
+  --onnx artifacts/export/best_op11_640x352.onnx \
+  --images data/datasets_ultra/unified_4class/images/val \
+  --max_n 3 \
+  --out artifacts/export/onnx_check.json \
+  --device cpu
+```
+
 ## W&B Setup
 
 ```bash
