@@ -528,27 +528,40 @@ python3 scripts/visualize_labels.py \
   --classes configs/classes.yaml
 ```
 
-6. Split dataset and write Ultralytics YAML:
+6. Merge self-data with public unified dataset into `unified_4class_v2`:
 
 ```bash
-python3 scripts/split_train_val.py \
-  --images_all data/self_data/frames/images_all \
-  --labels_all data/self_data/frames/labels_all \
-  --out_root data/dataset \
-  --val_ratio 0.1 \
-  --seed 0 \
-  --copy true \
-  --write_dataset_yaml data/dataset/dataset.yaml \
-  --classes configs/classes.yaml
+python3 tools/dataset_convert/merge_selfdata_into_unified.py \
+  --unified_images data/datasets_ultra/unified_4class/images_all \
+  --unified_labels data/datasets_ultra/unified_4class/labels_all \
+  --self_images data/self_data/frames/images_all \
+  --self_labels data/self_data/frames/labels_all \
+  --out_root data/datasets_ultra/unified_4class_v2
 ```
 
-7. Visual sanity check:
+7. Stairs-aware stratified split (target at least 50 stairs images in val when possible):
+
+```bash
+python3 tools/dataset_convert/stratified_split_by_stairs.py \
+  --images_all data/datasets_ultra/unified_4class_v2/images_all \
+  --labels_all data/datasets_ultra/unified_4class_v2/labels_all \
+  --out_root data/datasets_ultra/unified_4class_v2 \
+  --classes configs/classes.yaml \
+  --write_dataset_yaml data/datasets_ultra/unified_4class_v2/dataset.yaml \
+  --split_report data/datasets_ultra/unified_4class_v2/split_report.md \
+  --val_ratio 0.1 \
+  --seed 0 \
+  --min_val_stairs 50 \
+  --copy true
+```
+
+8. Visual sanity check:
 
 ```bash
 python3 scripts/visualize_labels.py \
-  --images_dir data/dataset/images/val \
-  --labels_dir data/dataset/labels/val \
-  --out_dir data/dataset/viz \
+  --images_dir data/datasets_ultra/unified_4class_v2/images/val \
+  --labels_dir data/datasets_ultra/unified_4class_v2/labels/val \
+  --out_dir data/datasets_ultra/unified_4class_v2/viz_val \
   --max_n 50
 ```
 
