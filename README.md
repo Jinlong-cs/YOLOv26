@@ -101,6 +101,51 @@ python3 tools/dataset_convert/sanity_check_dataset.py \
 
 For full conversion, omit `--max_samples`.
 
+## Export ONNX (opset11, static 640x352)
+
+RDK X5 export constraints:
+
+- Opset must be `11`.
+- Static input only: `NCHW = (1, 3, 352, 640)`.
+- No dynamic axes.
+- Fixed resize target is `640x352` (WxH).
+
+Auto-detect latest `best.pt` and export:
+
+```bash
+BEST_PT=$(find runs/segment -type f -path '*/weights/best.pt' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)
+python3 scripts/export_onnx_rdkx5.py \
+  --pt "$BEST_PT" \
+  --out artifacts/export/best_op11_640x352.onnx \
+  --opset 11 \
+  --img_w 640 \
+  --img_h 352 \
+  --device cuda:0
+```
+
+Artifacts:
+
+- `artifacts/export/best.pt`
+- `artifacts/export/best_op11_640x352.onnx`
+- `artifacts/export/onnx_io.txt`
+
+## ONNX Sanity Check
+
+Run PyTorch + ONNXRuntime on the same 3 validation images:
+
+```bash
+BEST_PT=$(find runs/segment -type f -path '*/weights/best.pt' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)
+python3 scripts/onnx_sanity_check.py \
+  --pt "$BEST_PT" \
+  --onnx artifacts/export/best_op11_640x352.onnx \
+  --images data/datasets_ultra/unified_4class/images/val \
+  --max_n 3 \
+  --out artifacts/export/onnx_check.json \
+  --device cuda:0
+```
+
+The JSON report includes per-image output stats for PT/ONNX, finite checks, output count, and shape stability.
+
 ## W&B Setup
 
 ```bash
