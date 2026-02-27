@@ -1,0 +1,15 @@
+dataset: unified_4class
+root: data/datasets_ultra/unified_4class
+train: images/train
+val: images/val
+names:
+  0: drivable_area
+  1: stairs
+  2: guardrail
+  3: other_obstacle
+priority: [1, 3, 2, 0]
+source_datasets:
+  - ADE20K
+  - KITTI_Semantic
+notes:
+  - This file is a template and may be overwritten by merge/conversion scripts.

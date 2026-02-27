@@ -1,0 +1,36 @@
+dataset: KITTI_Semantic
+raw_root: data/datasets_raw/KITTI Semantic
+class_name_source: data/datasets_raw/KITTI Semantic/devkit_semantics/devkit/helpers/labels.py
+target_names:
+  0: drivable_area
+  1: stairs
+  2: guardrail
+  3: other_obstacle
+priority: [1, 3, 2, 0]
+mapping_rules:
+  mode: raw_id
+  by_raw_id:
+    stairs: []
+    drivable_area:
+      - 7   # road
+      - 8   # sidewalk
+      - 9   # parking (if present)
+    guardrail:
+      - 13  # fence
+      - 14  # guard rail
+  by_name_contains:
+    stairs:
+      - stairs
+      - staircase
+      - step
+    drivable_area:
+      - road
+      - sidewalk
+      - parking
+    guardrail:
+      - fence
+      - guard rail
+      - railing
+  default_class: other_obstacle
+notes:
+  - KITTI semantic labels are class-id PNGs in data_semantics/training/semantic.

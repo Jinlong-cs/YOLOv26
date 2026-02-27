@@ -3,6 +3,8 @@ data/raw_bags/
 !data/raw_bags/.gitkeep
 data/frames/
 !data/frames/.gitkeep
+data/datasets_raw/
+data/datasets_ultra/
 
 # Training outputs
 runs/

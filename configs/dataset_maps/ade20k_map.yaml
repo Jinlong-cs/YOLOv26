@@ -1,0 +1,40 @@
+dataset: ADE20K
+raw_root: data/datasets_raw/ADE20K
+class_name_source: data/datasets_raw/ADE20K/objectInfo150.txt
+target_names:
+  0: drivable_area
+  1: stairs
+  2: guardrail
+  3: other_obstacle
+priority: [1, 3, 2, 0]
+mapping_rules:
+  mode: ade20k_name_match
+  by_name_contains:
+    stairs:
+      - stairs
+      - stairway
+      - staircase
+      - step
+      - escalator
+    drivable_area:
+      - road
+      - route
+      - floor
+      - flooring
+      - sidewalk
+      - pavement
+      - street
+    guardrail:
+      - guard rail
+      - guardrail
+      - railing
+      - handrail
+      - fence
+  by_raw_id:
+    stairs: []
+    drivable_area: []
+    guardrail: []
+  default_class: other_obstacle
+notes:
+  - Generate logs/ade20k_class_list.csv via discovery for manual mapping edits.
+  - If name parsing is uncertain, edit by_raw_id explicitly.

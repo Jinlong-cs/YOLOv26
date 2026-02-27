@@ -1,0 +1,5 @@
+/workspace/YOLOv26/data/datasets_raw/KITTI Semantic/data_semantics/training/image_2/000010_10.png
+/workspace/YOLOv26/data/datasets_raw/KITTI Semantic/data_semantics/training/image_2/000066_10.png
+/workspace/YOLOv26/data/datasets_raw/KITTI Semantic/data_semantics/training/image_2/000098_10.png
+/workspace/YOLOv26/data/datasets_raw/KITTI Semantic/data_semantics/training/image_2/000107_10.png
+/workspace/YOLOv26/data/datasets_raw/KITTI Semantic/data_semantics/training/image_2/000194_10.png

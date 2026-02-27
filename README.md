@@ -51,6 +51,22 @@ pip install -U git+https://github.com/ultralytics/CLIP.git
 
 Prompts are fully editable in `configs/prompts.yaml` without code changes.
 
+## Dataset Discovery (ADE20K + KITTI Semantic)
+
+Run automatic structure/format discovery before conversion:
+
+```bash
+python3 tools/dataset_convert/discover_ade20k.py
+python3 tools/dataset_convert/discover_kitti_semantic.py
+```
+
+Outputs:
+
+- `logs/dataset_discovery_report.md`
+- `logs/ade20k_samples.txt`
+- `logs/kitti_samples.txt`
+- `logs/ade20k_class_list.csv` (for mapping YAML edits)
+
 ## Quick Pipeline Check (No ROS Bag Required)
 
 ```bash

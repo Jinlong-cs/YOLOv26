@@ -1,0 +1,5 @@
+/workspace/YOLOv26/data/datasets_raw/ADE20K/images/training/ADE_train_00001327.jpg
+/workspace/YOLOv26/data/datasets_raw/ADE20K/images/training/ADE_train_00008485.jpg
+/workspace/YOLOv26/data/datasets_raw/ADE20K/images/training/ADE_train_00012624.jpg
+/workspace/YOLOv26/data/datasets_raw/ADE20K/images/training/ADE_train_00013782.jpg
+/workspace/YOLOv26/data/datasets_raw/ADE20K/images/training/ADE_train_00016754.jpg
