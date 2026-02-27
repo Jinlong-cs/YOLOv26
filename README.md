@@ -134,6 +134,50 @@ python3 scripts/onnx_sanity_check.py \
   --device cpu
 ```
 
+## Preprocess Contract Check
+
+Authoritative preprocess implementation is in `tools/preprocess.py` and is reused by
+export/sanity/calibration/deploy scripts:
+
+- resize: direct `640x352` with `cv2.INTER_LINEAR` (no letterbox)
+- color: `BGR -> RGB`
+- normalize: `float32 / 255.0`
+- layout: `NCHW` with batch shape `(1, 3, 352, 640)`
+
+Run contract check and tensor fingerprint:
+
+```bash
+python3 scripts/check_preprocess_contract.py \
+  --image data/datasets_ultra/unified_4class/images/val/ade20k_ADE_train_00000005.jpg \
+  --out artifacts/preprocess/preprocess_contract.json
+```
+
+Outputs:
+
+- `artifacts/preprocess/preprocess_contract.json`
+- `artifacts/preprocess/preprocess_example.png`
+
+## Calibration Pack (No Toolchain Required)
+
+Prepare deterministic calibration pack from training images:
+
+```bash
+python3 rdkx5/calib/make_calib_pack.py \
+  --images_dir data/datasets_ultra/unified_4class/images/train \
+  --n 200 \
+  --out_dir artifacts/calibration \
+  --seed 0 \
+  --format jpg \
+  --resize 640 352 \
+  --write_nv12 false
+```
+
+Outputs:
+
+- `artifacts/calibration/images/`
+- `artifacts/calibration/calib_list.txt`
+- `artifacts/calibration/calib_manifest.csv`
+
 ## RDK X5 PTQ Compile
 
 Generate a deterministic calibration subset (50 images):
@@ -232,6 +276,54 @@ Outputs:
 Reference notes:
 
 - [docs/deployment_notes.md](/workspace/YOLOv26/docs/deployment_notes.md)
+
+## ONNX inference demo (no toolchain)
+
+Run ONNX inference + auto schema parsing + mask reconstruction + visualization:
+
+```bash
+python3 scripts/onnx_infer_and_vis.py \
+  --onnx artifacts/export/best_op11_640x352.onnx \
+  --input data/datasets_ultra/unified_4class/images/val \
+  --max_n 20 \
+  --out_dir artifacts/onnx_demo \
+  --conf 0.25 \
+  --dump_schema
+```
+
+Outputs:
+
+- Overlay images: `artifacts/onnx_demo/overlays/`
+- Per-image JSON: `artifacts/onnx_demo/json/`
+- Risk JSON: `artifacts/onnx_demo/risk/`
+- Run summary: `artifacts/onnx_demo/summary.json`
+
+Notes:
+
+- Yellow box is `ROI(lower_center)`, not a stairs detection box.
+- `stairs` detection boxes are drawn only when `stairs_det > 0`.
+- Use `--dump_schema` to print selected output layout and candidate evidence.
+
+Read fixed summary schema:
+
+```bash
+python3 - << 'PY'
+import json
+d=json.load(open("artifacts/onnx_demo/summary.json"))
+print(d["num_images"], d["avg_dets_per_image"], d["class_counts"], d["risk_over_threshold"])
+PY
+```
+
+Inspect risk JSON for one image (`roi_xyxy` + `stairs_det`):
+
+```bash
+python3 - << 'PY'
+import json, glob
+p=sorted(glob.glob("artifacts/onnx_demo/risk/*.json"))[0]
+d=json.load(open(p))
+print(p, d["roi_xyxy"], d["stairs_det"], d["stairs_mask_area_ratio"])
+PY
+```
 
 ## W&B Setup
 
