@@ -101,6 +101,62 @@ python3 tools/dataset_convert/sanity_check_dataset.py \
 
 For full conversion, omit `--max_samples`.
 
+## W&B Setup
+
+```bash
+pip install -U wandb
+export WANDB_API_KEY=<your_api_key>
+wandb login
+```
+
+If `WANDB_API_KEY` is not set, training scripts run in offline mode and no cloud URL is produced.
+
+## Train Unified Dataset (W&B)
+
+Smoke-only run (1 epoch):
+
+```bash
+bash scripts/train_unified_wandb.sh \
+  --dataset data/datasets_ultra/unified_4class/dataset.yaml \
+  --model yolo26n-seg.pt \
+  --smoke_epochs 1 \
+  --batch 16 \
+  --device 0
+```
+
+Smoke + full run (20 epochs):
+
+```bash
+bash scripts/train_unified_wandb.sh \
+  --dataset data/datasets_ultra/unified_4class/dataset.yaml \
+  --model yolo26n-seg.pt \
+  --smoke_epochs 1 \
+  --full_epochs 20 \
+  --batch 16 \
+  --device 0 \
+  --run_full
+```
+
+Log prediction overlays to W&B (at least 20 images):
+
+```bash
+python3 scripts/wandb_log_predictions.py \
+  --model runs/segment/wheelchair_stairs_seg/yolo26nseg_unified4class_smoke/weights/best.pt \
+  --data data/datasets_ultra/unified_4class/dataset.yaml \
+  --project wheelchair_stairs_seg \
+  --name yolo26nseg_unified4class_predviz \
+  --max_images 20 \
+  --out_dir runs/segment/wheelchair_stairs_seg/yolo26nseg_unified4class_smoke/prediction_overlays
+```
+
+Expected outputs:
+
+- Local train artifacts: `runs/segment/wheelchair_stairs_seg/<run_name>/`
+- Ultralytics logs/checkpoints: `weights/best.pt`, `weights/last.pt`, metrics plots
+- Overlay images: `runs/segment/wheelchair_stairs_seg/<run_name>/prediction_overlays/`
+- W&B run page URL (when online login is active)
+- Offline fallback sync: `wandb sync wandb/offline-run-*`
+
 ## Quick Pipeline Check (No ROS Bag Required)
 
 ```bash

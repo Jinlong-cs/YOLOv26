@@ -8,6 +8,8 @@ data/datasets_ultra/
 
 # Training outputs
 runs/
+wheelchair_stairs_seg/
+wandb/
 
 # Python cache
 __pycache__/
