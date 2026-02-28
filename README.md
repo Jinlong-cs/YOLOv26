@@ -688,6 +688,40 @@ Smoke train v3:
 bash scripts/train_smoke_v3.sh
 ```
 
+## Label quality filtering (SAM3 noise cleanup)
+
+Use this to mine suspicious auto-labels (e.g. ceiling mislabeled as drivable, missing other_obstacle) before retraining:
+
+```bash
+python3 scripts/label_quality_filter.py \
+  --images_dir data/self_data/frames/images_all \
+  --labels_dir data/self_data/frames/labels_all \
+  --out_dir reports/label_quality \
+  --top_k 200 \
+  --mid_k 200
+```
+
+Main rules and why they help:
+
+- `drivable_top_area_ratio` catches drivable masks leaking into top-half regions (common ceiling/upper-wall false positives).
+- `drivable_ratio` catches unrealistically huge drivable coverage across the whole image.
+- `other_ratio` + `edge_density` catches missed `other_obstacle` labels when image texture/edges are rich but obstacle mask is near zero.
+
+Outputs:
+
+- `reports/label_quality/label_quality.csv` (full metrics table)
+- `reports/label_quality/high_risk.txt` (top suspicious list)
+- `reports/label_quality/mid_risk.txt` (random audit set)
+- `reports/label_quality/clean.txt` (remaining samples)
+- `reports/label_quality/summary.json` (rule trigger counts and threshold summary)
+- `reports/label_quality/suspects/high|mid/*.jpg` (overlay review images)
+
+Suggested manual review workflow:
+
+1. Open `suspects/high` and mark each sample as `keep` / `drop` / `needs_relabel`.
+2. Spot-check `suspects/mid` to estimate false-negative rate.
+3. If quality is acceptable, export clean subset with `--export_clean --clean_out_dir ...` and use that folder for downstream merge/split/train.
+
 Formal training on `unified_4class_v3`:
 
 ```bash
