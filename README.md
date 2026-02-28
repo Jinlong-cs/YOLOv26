@@ -704,8 +704,15 @@ python3 scripts/label_quality_filter.py \
 Main rules and why they help:
 
 - `drivable_top_area_ratio` catches drivable masks leaking into top-half regions (common ceiling/upper-wall false positives).
+- Ramp exemption for R1: if the largest drivable connected-component touches near-bottom and reaches top-half with enough area, it is treated as ramp/uphill-like drivable and exempted from R1 high-risk penalty.
 - `drivable_ratio` catches unrealistically huge drivable coverage across the whole image.
 - `other_ratio` + `edge_density` catches missed `other_obstacle` labels when image texture/edges are rich but obstacle mask is near zero.
+
+R1 ramp-exemption tuning (all available in CLI):
+
+- `--ramp_cc_min_ratio` (default `0.05`): minimum largest drivable CC area ratio to consider ramp-like.
+- `--ramp_bottom_y_ratio` (default `0.95`): CC must touch near-bottom rows.
+- `--ramp_top_y_ratio` (default `0.50`): CC must reach top-half rows.
 
 Outputs:
 
@@ -715,12 +722,17 @@ Outputs:
 - `reports/label_quality/clean.txt` (remaining samples)
 - `reports/label_quality/summary.json` (rule trigger counts and threshold summary)
 - `reports/label_quality/suspects/high|mid/*.jpg` (overlay review images)
+- `reports/label_quality/suspects/ramp_exempted/*.jpg` (top ramp-exempted samples for manual verification)
 
 Suggested manual review workflow:
 
 1. Open `suspects/high` and mark each sample as `keep` / `drop` / `needs_relabel`.
 2. Spot-check `suspects/mid` to estimate false-negative rate.
 3. If quality is acceptable, export clean subset with `--export_clean --clean_out_dir ...` and use that folder for downstream merge/split/train.
+
+Prompt note:
+
+- `configs/prompts.yaml` now includes `ramp/slope/inclined floor/inclined ground/walkway` in `drivable_area` to improve SAM3 ramp coverage and reduce slope scenes being mislabeled as obstacles.
 
 Formal training on `unified_4class_v3`:
 

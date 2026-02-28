@@ -5,6 +5,11 @@ drivable_area:
   - "indoor floor"
   - "floor"
   - "pavement"
+  - "ramp"
+  - "slope"
+  - "inclined floor"
+  - "inclined ground"
+  - "walkway"
 stairs:
   - "stairs"
   - "stair steps"

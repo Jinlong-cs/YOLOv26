@@ -46,6 +46,10 @@ class SampleMetrics:
     guardrail_ratio: float
     stairs_top_ratio: float
     edge_density: float
+    drivable_cc_area_ratio: float
+    drivable_cc_touches_bottom: bool
+    drivable_cc_reaches_top_half: bool
+    ramp_exempted: bool
     risk_score: int
     triggers: list[str]
 
@@ -62,6 +66,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--drivable_full_thr", type=float, default=0.75)
     parser.add_argument("--other_low_thr", type=float, default=0.01)
     parser.add_argument("--edge_thr", type=float, default=0.08)
+    parser.add_argument("--ramp_cc_min_ratio", type=float, default=0.05)
+    parser.add_argument("--ramp_bottom_y_ratio", type=float, default=0.95)
+    parser.add_argument("--ramp_top_y_ratio", type=float, default=0.50)
     parser.add_argument("--save_overlays", dest="save_overlays", action="store_true")
     parser.add_argument("--no_save_overlays", dest="save_overlays", action="store_false")
     parser.add_argument("--export_clean", action="store_true", default=False)
@@ -198,11 +205,52 @@ def instances_to_class_masks(instances: list[tuple[int, np.ndarray]], h: int, w:
     return masks
 
 
+def drivable_connectivity_stats(
+    drivable_mask_bool: np.ndarray,
+    min_cc_ratio: float,
+    bottom_y_ratio: float,
+    top_y_ratio: float,
+) -> tuple[bool, float, bool, bool]:
+    """Return ramp-like flag and largest drivable connected-component stats.
+
+    Ramp-like condition:
+    - largest drivable CC touches near-bottom rows
+    - and reaches top-half rows
+    - and has enough area ratio
+    """
+    h, w = drivable_mask_bool.shape[:2]
+    total = float(max(1, h * w))
+    mask_u8 = (drivable_mask_bool.astype(np.uint8) * 255)
+    if mask_u8.max() == 0:
+        return False, 0.0, False, False
+
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(mask_u8, connectivity=8)
+    if num_labels <= 1:
+        return False, 0.0, False, False
+
+    # Largest non-background CC.
+    cc_areas = stats[1:, cv2.CC_STAT_AREA]
+    max_idx = int(np.argmax(cc_areas)) + 1
+    area = float(stats[max_idx, cv2.CC_STAT_AREA])
+    area_ratio = area / total
+
+    ys = np.where(labels == max_idx)[0]
+    if ys.size == 0:
+        return False, area_ratio, False, False
+
+    y_min = float(ys.min())
+    y_max = float(ys.max())
+    touches_bottom = y_max >= (bottom_y_ratio * max(1, h - 1))
+    reaches_top_half = y_min <= (top_y_ratio * max(1, h - 1))
+    is_ramp_like = bool(area_ratio >= min_cc_ratio and touches_bottom and reaches_top_half)
+    return is_ramp_like, area_ratio, bool(touches_bottom), bool(reaches_top_half)
+
+
 def compute_metrics(
     image: np.ndarray,
     masks: dict[int, np.ndarray],
     args: argparse.Namespace,
-) -> tuple[dict[str, float], int, list[str]]:
+) -> tuple[dict[str, float | bool], int, list[str]]:
     h, w = image.shape[:2]
     total = float(h * w)
     top_h = h // 2
@@ -233,13 +281,26 @@ def compute_metrics(
     guardrail_ratio = float(guardrail_pixels / total)
     stairs_top_ratio = float(stairs_top_pixels / max(1.0, stairs_pixels))
 
+    ramp_like, cc_area_ratio, cc_touches_bottom, cc_reaches_top_half = drivable_connectivity_stats(
+        drivable,
+        min_cc_ratio=args.ramp_cc_min_ratio,
+        bottom_y_ratio=args.ramp_bottom_y_ratio,
+        top_y_ratio=args.ramp_top_y_ratio,
+    )
+
     score = 0
     triggers: list[str] = []
+    ramp_exempted = False
 
     # Rule intent: drivable on the top-half often catches ceiling/upper-wall false positives.
     if drivable_top_area_ratio > args.drivable_top_thr:
-        score += 2
-        triggers.append("R1_drivable_top_area_high")
+        if ramp_like:
+            # Exempt connected drivable that plausibly represents ramp/uphill surfaces.
+            ramp_exempted = True
+            triggers.append("R1_ramp_exempted")
+        else:
+            score += 2
+            triggers.append("R1_drivable_top_area_high")
 
     # Rule intent: drivable covering most of image is suspicious for indoor/self scenes.
     if drivable_ratio > args.drivable_full_thr:
@@ -270,6 +331,10 @@ def compute_metrics(
         "guardrail_ratio": guardrail_ratio,
         "stairs_top_ratio": stairs_top_ratio,
         "edge_density": edge_density,
+        "drivable_cc_area_ratio": float(cc_area_ratio),
+        "drivable_cc_touches_bottom": bool(cc_touches_bottom),
+        "drivable_cc_reaches_top_half": bool(cc_reaches_top_half),
+        "ramp_exempted": bool(ramp_exempted),
     }
     return metrics, score, triggers
 
@@ -298,7 +363,10 @@ def draw_overlay(
         f"dri={metrics.drivable_ratio:.3f} dri_top_area={metrics.drivable_top_area_ratio:.3f}",
         f"other={metrics.other_ratio:.3f} edge={metrics.edge_density:.3f}",
         f"stairs={metrics.stairs_ratio:.3f} guardrail={metrics.guardrail_ratio:.3f}",
+        f"ramp_exempted={metrics.ramp_exempted} cc_ratio={metrics.drivable_cc_area_ratio:.3f}",
     ]
+    if metrics.ramp_exempted:
+        txt.append("R1 top-half drivable but ramp-like connected -> exempt")
     y = 24
     for line in txt:
         cv2.putText(out, line, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2, cv2.LINE_AA)
@@ -317,7 +385,8 @@ def write_list(path: Path, rows: list[SampleMetrics]) -> None:
             f.write(
                 f"{i:04d} {r.image_name} score={r.risk_score} "
                 f"dri={r.drivable_ratio:.4f} dri_top={r.drivable_top_area_ratio:.4f} "
-                f"other={r.other_ratio:.4f} edge={r.edge_density:.4f} triggers={trigger_s}\n"
+                f"other={r.other_ratio:.4f} edge={r.edge_density:.4f} "
+                f"ramp_exempted={r.ramp_exempted} triggers={trigger_s}\n"
             )
 
 
@@ -374,6 +443,7 @@ def main() -> int:
     rows: list[SampleMetrics] = []
     rule_counts = {
         "R1_drivable_top_area_high": 0,
+        "R1_ramp_exempted": 0,
         "R2_drivable_full_high": 0,
         "R3_other_too_low_vs_edges": 0,
         "R4_guardrail_too_large": 0,
@@ -411,6 +481,10 @@ def main() -> int:
                 guardrail_ratio=m["guardrail_ratio"],
                 stairs_top_ratio=m["stairs_top_ratio"],
                 edge_density=m["edge_density"],
+                drivable_cc_area_ratio=float(m["drivable_cc_area_ratio"]),
+                drivable_cc_touches_bottom=bool(m["drivable_cc_touches_bottom"]),
+                drivable_cc_reaches_top_half=bool(m["drivable_cc_reaches_top_half"]),
+                ramp_exempted=bool(m["ramp_exempted"]),
                 risk_score=score,
                 triggers=triggers,
             )
@@ -434,8 +508,9 @@ def main() -> int:
         ),
     )
 
-    top_k = max(0, min(args.top_k, len(rows_sorted)))
-    high_rows = rows_sorted[:top_k]
+    high_candidates = [r for r in rows_sorted if not r.ramp_exempted]
+    top_k = max(0, min(args.top_k, len(high_candidates)))
+    high_rows = high_candidates[:top_k]
     high_names = {r.image_name for r in high_rows}
 
     remaining = [r for r in rows if r.image_name not in high_names]
@@ -468,6 +543,10 @@ def main() -> int:
                 "guardrail_ratio",
                 "stairs_top_ratio",
                 "edge_density",
+                "drivable_cc_area_ratio",
+                "drivable_cc_touches_bottom",
+                "drivable_cc_reaches_top_half",
+                "ramp_exempted",
                 "risk_score",
                 "triggers",
             ]
@@ -489,6 +568,10 @@ def main() -> int:
                     f"{r.guardrail_ratio:.6f}",
                     f"{r.stairs_top_ratio:.6f}",
                     f"{r.edge_density:.6f}",
+                    f"{r.drivable_cc_area_ratio:.6f}",
+                    int(r.drivable_cc_touches_bottom),
+                    int(r.drivable_cc_reaches_top_half),
+                    int(r.ramp_exempted),
                     r.risk_score,
                     ",".join(r.triggers),
                 ]
@@ -503,6 +586,7 @@ def main() -> int:
     if args.save_overlays:
         high_dir = out_dir / "suspects" / "high"
         mid_dir = out_dir / "suspects" / "mid"
+        ramp_dir = out_dir / "suspects" / "ramp_exempted"
         for i, r in enumerate(high_rows, start=1):
             image = cv2.imread(r.image_path, cv2.IMREAD_COLOR)
             if image is None:
@@ -515,6 +599,16 @@ def main() -> int:
                 continue
             masks = instances_to_class_masks(parse_label_instances(Path(r.label_path)), image.shape[0], image.shape[1])
             draw_overlay(image, masks, r, mid_dir / f"{i:04d}_{Path(r.image_name).stem}_s{r.risk_score}.jpg")
+        ramp_rows = sorted(
+            [r for r in rows if r.ramp_exempted],
+            key=lambda x: (-x.drivable_top_area_ratio, -x.drivable_cc_area_ratio, x.image_name),
+        )[:10]
+        for i, r in enumerate(ramp_rows, start=1):
+            image = cv2.imread(r.image_path, cv2.IMREAD_COLOR)
+            if image is None:
+                continue
+            masks = instances_to_class_masks(parse_label_instances(Path(r.label_path)), image.shape[0], image.shape[1])
+            draw_overlay(image, masks, r, ramp_dir / f"{i:04d}_{Path(r.image_name).stem}_exempt.jpg")
 
     copied_images = 0
     copied_labels = 0
@@ -532,6 +626,7 @@ def main() -> int:
         "high_risk_count": len(high_rows),
         "mid_risk_count": len(mid_rows),
         "clean_count": len(clean_rows),
+        "ramp_exempted_count": sum(1 for r in rows if r.ramp_exempted),
         "rule_trigger_counts": rule_counts,
         "risk_histogram": risk_hist,
         "top_triggered_rules": trigger_rank[:3],
@@ -540,11 +635,15 @@ def main() -> int:
             "drivable_full_thr": args.drivable_full_thr,
             "other_low_thr": args.other_low_thr,
             "edge_thr": args.edge_thr,
+            "ramp_cc_min_ratio": args.ramp_cc_min_ratio,
+            "ramp_bottom_y_ratio": args.ramp_bottom_y_ratio,
+            "ramp_top_y_ratio": args.ramp_top_y_ratio,
         },
         "threshold_suggestions": {
             "note": "If high_risk is too large, increase drivable_top_thr and edge_thr slightly; if too small, decrease them.",
             "rule_rationale": {
                 "R1/R2": "Catch ceiling/upper-wall mislabeled as drivable area.",
+                "R1_exempt": "Do not penalize drivable that is connected from bottom to top-half with enough area (ramp-like uphill).",
                 "R3": "Catch missed other_obstacle when image has rich edges.",
                 "R4": "Catch oversized guardrail spill.",
                 "R5": "Catch stairs masks bleeding heavily into upper half.",
@@ -567,6 +666,7 @@ def main() -> int:
     if args.save_overlays:
         print(f"[INFO] overlays high: {out_dir / 'suspects' / 'high'}")
         print(f"[INFO] overlays mid: {out_dir / 'suspects' / 'mid'}")
+        print(f"[INFO] overlays ramp_exempted(top10): {out_dir / 'suspects' / 'ramp_exempted'}")
     if args.export_clean:
         print(
             f"[INFO] exported clean dataset to {args.clean_out_dir} "
