@@ -734,6 +734,57 @@ Prompt note:
 
 - `configs/prompts.yaml` now includes `ramp/slope/inclined floor/inclined ground/walkway` in `drivable_area` to improve SAM3 ramp coverage and reduce slope scenes being mislabeled as obstacles.
 
+## Review Pack And Final Export
+
+Build a full review pack (high/mid/clean all retained and traceable):
+
+```bash
+python3 scripts/build_review_pack.py \
+  --filter_dir reports/label_quality_rampfix \
+  --images_dir data/self_data/frames/images_all \
+  --labels_dir data/self_data/frames/labels_all \
+  --out_dir data/self_data/review_pack_rampfix
+```
+
+Render review overlays (every image if `--max_n 0`):
+
+```bash
+python3 scripts/render_review_overlays.py \
+  --images_dir data/self_data/review_pack_rampfix/images_all \
+  --labels_dir data/self_data/review_pack_rampfix/labels_all \
+  --table_csv data/self_data/review_pack_rampfix/tables/review_table.csv \
+  --out_dir data/self_data/review_pack_rampfix/overlays_all \
+  --max_n 0
+```
+
+Manual review steps:
+
+1. Browse `data/self_data/review_pack_rampfix/overlays_all`.
+2. Edit `data/self_data/review_pack_rampfix/tables/review_table.csv`.
+3. Fill `review_action` as `keep`, `drop`, or `relabel` (`needs_relabel` also supported).
+4. Add optional comments in `review_note`.
+
+Export final selected dataset:
+
+```bash
+python3 scripts/export_final_selected.py \
+  --review_csv data/self_data/review_pack_rampfix/tables/review_table.csv \
+  --review_root data/self_data/review_pack_rampfix \
+  --out_keep data/self_data/final_selected \
+  --out_relabel data/self_data/needs_relabel \
+  --mode symlink
+```
+
+Default fallback when `review_action` is empty:
+
+- `clean -> keep`
+- `mid/high -> drop`
+
+Notes:
+
+- Review pack defaults to symlink mode to save disk; use `--copy` in `build_review_pack.py` for physical copies.
+- Do not reorder class IDs (`0 drivable_area, 1 stairs, 2 guardrail, 3 other_obstacle`).
+
 Formal training on `unified_4class_v3`:
 
 ```bash
