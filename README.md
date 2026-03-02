@@ -16,13 +16,19 @@ Class IDs and order are fixed:
 - `0`: `drivable_area`
 - `1`: `stairs`
 - `2`: `guardrail`
-- `3`: `other_obstacle`
+- `3`: `wall_or_solid_obstacle`
 
-Overlap priority (high -> low): `stairs > other_obstacle > guardrail > drivable_area`
+Overlap priority (high -> low): `stairs > wall_or_solid_obstacle > guardrail > drivable_area`
 
 Priority list: `[1,3,2,0]`
 
 Important: never reorder existing classes. Only append new classes in the future.
+
+Schema note for current training strategy:
+
+- We do not train a broad `other` bucket in this stage.
+- Unlabeled regions are treated as background/unknown.
+- `class 3` is specifically `wall_or_solid_obstacle` and is generated with strong geometric constraints.
 
 ## Vast.ai / Environment Notes
 
@@ -84,6 +90,11 @@ wandb login
 - Parking logic placeholders: `configs/parking_logic.yaml`
 
 Prompts are fully editable in `configs/prompts.yaml` without code changes.
+
+Current prompt contract:
+
+- `other_obstacle` prompt group is intentionally removed/disabled.
+- `wall_or_solid_obstacle` is the only class-3 target prompt group.
 
 ## Dataset Discovery (ADE20K + KITTI Semantic)
 
