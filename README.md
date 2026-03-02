@@ -913,6 +913,60 @@ python3 scripts/render_fullpack_overlays_gpu.py \
   --max_n 0
 ```
 
+## Auto-label cleanup rules
+
+When SAM3 text prompts produce sticky stairs, missing guardrail, or drivable top leakage, run
+rule-based cleanup to generate a cleaned label set and before/after compare overlays.
+
+Default auto-detected input (if `--images_dir/--labels_dir` are omitted):
+
+- `data/self_data/dataset_v4_fullpack/images_all`
+- `data/self_data/dataset_v4_fullpack/labels_all`
+
+Output (default `--out_dir data/self_data/dataset_v4_fullpack_cleaned`):
+
+- `images_all/` (symlink to source images)
+- `labels_all/` (cleaned labels)
+- `overlays_compare/` (left=before, right=after)
+- `reports/cleanup_stats.json`
+- `reports/cleanup_examples.md`
+
+Quick acceptance on 50 images:
+
+```bash
+python3 scripts/clean_autolabels.py \
+  --images_dir data/self_data/dataset_v4_fullpack/images_all \
+  --labels_dir data/self_data/dataset_v4_fullpack/labels_all \
+  --out_dir data/self_data/dataset_v4_fullpack_cleaned \
+  --max_n 50 \
+  --render_compare
+```
+
+Full run:
+
+```bash
+python3 scripts/clean_autolabels.py \
+  --images_dir data/self_data/dataset_v4_fullpack/images_all \
+  --labels_dir data/self_data/dataset_v4_fullpack/labels_all \
+  --out_dir data/self_data/dataset_v4_fullpack_cleaned \
+  --max_n 0 \
+  --render_compare
+```
+
+Main rules:
+
+- `R-A` stairs de-sticking: removes oversized/bottom-heavy stairs blobs.
+- `R-B` guardrail slender recovery: reclaims slender structures from stairs to guardrail.
+- `R-C` drivable top leak removal: removes non-ramp drivable leakage on upper region.
+- Ramp exemption enabled via largest drivable connected-component checks.
+
+Tuning suggestions:
+
+- If stairs is still too sticky: decrease `--stairs_max_area_ratio` and `--stairs_bottom_touch_ratio`.
+- If guardrail is still missing: decrease `--guardrail_min_aspect` slightly (e.g. `2.6`), or increase `--guardrail_max_area_ratio`.
+- If drivable top leak remains: decrease `--drivable_top_area_thr`.
+- If valid ramps are over-cleaned: increase `--ramp_cc_min_ratio` or relax `--ramp_top_y_ratio`.
+
 Formal training on `unified_4class_v3`:
 
 ```bash
