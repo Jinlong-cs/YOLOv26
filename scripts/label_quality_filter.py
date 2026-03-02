@@ -20,7 +20,7 @@ CLASS_NAMES = {
     0: "drivable_area",
     1: "stairs",
     2: "guardrail",
-    3: "other_obstacle",
+    3: "wall_or_solid_obstacle",
 }
 PALETTE = {
     0: (60, 180, 75),
@@ -41,6 +41,7 @@ class SampleMetrics:
     drivable_ratio: float
     drivable_top_ratio: float
     drivable_top_area_ratio: float
+    wall_ratio: float
     other_ratio: float
     stairs_ratio: float
     guardrail_ratio: float
@@ -57,14 +58,15 @@ class SampleMetrics:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Label quality filter for SAM3 auto-labeled YOLO-seg data.")
     parser.add_argument("--images_dir", default="data/self_data/frames/images_all")
-    parser.add_argument("--labels_dir", default="data/self_data/frames/labels_all")
+    parser.add_argument("--labels_dir", default="data/self_data/frames/labels_v4")
     parser.add_argument("--out_dir", default="reports/label_quality")
     parser.add_argument("--top_k", type=int, default=200)
     parser.add_argument("--mid_k", type=int, default=200)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--drivable_top_thr", type=float, default=0.15)
     parser.add_argument("--drivable_full_thr", type=float, default=0.75)
-    parser.add_argument("--other_low_thr", type=float, default=0.01)
+    parser.add_argument("--wall_low_thr", type=float, default=0.01)
+    parser.add_argument("--other_low_thr", type=float, default=-1.0, help=argparse.SUPPRESS)
     parser.add_argument("--edge_thr", type=float, default=0.08)
     parser.add_argument("--ramp_cc_min_ratio", type=float, default=0.05)
     parser.add_argument("--ramp_bottom_y_ratio", type=float, default=0.95)
@@ -98,9 +100,13 @@ def detect_self_dirs() -> tuple[Path, Path, str]:
         raise FileNotFoundError("data/self_data not found")
 
     exact_images = root / "frames" / "images_all"
-    exact_labels = root / "frames" / "labels_all"
+    exact_labels = root / "frames" / "labels_v4"
     if exact_images.exists() and exact_labels.exists() and count_pairs(exact_images, exact_labels) > 0:
-        return exact_images, exact_labels, "exact:data/self_data/frames/{images_all,labels_all}"
+        return exact_images, exact_labels, "exact:data/self_data/frames/{images_all,labels_v4}"
+
+    exact_labels_fallback = root / "frames" / "labels_all"
+    if exact_images.exists() and exact_labels_fallback.exists() and count_pairs(exact_images, exact_labels_fallback) > 0:
+        return exact_images, exact_labels_fallback, "fallback:data/self_data/frames/{images_all,labels_all}"
 
     image_dirs: list[Path] = []
     label_dirs: list[Path] = []
@@ -116,13 +122,18 @@ def detect_self_dirs() -> tuple[Path, Path, str]:
     best: tuple[int, Path, Path, str] | None = None
     # Prefer sibling pairs first.
     for img_dir in image_dirs:
-        sib = img_dir.parent / "labels_all"
-        candidates = [sib] if sib.exists() else []
+        sib_v4 = img_dir.parent / "labels_v4"
+        sib_all = img_dir.parent / "labels_all"
+        candidates: list[Path] = []
+        if sib_v4.exists():
+            candidates.append(sib_v4)
+        if sib_all.exists():
+            candidates.append(sib_all)
         for lbl_dir in candidates:
             pairs = count_pairs(img_dir, lbl_dir)
-            score = pairs + 500
+            score = pairs + 500 + (100 if lbl_dir.name == "labels_v4" else 0)
             if pairs > 0 and (best is None or score > best[0]):
-                best = (score, img_dir, lbl_dir, "auto:sibling labels_all")
+                best = (score, img_dir, lbl_dir, "auto:sibling labels_v4/labels_all")
 
     # Fallback to best scoring image/label pair.
     for img_dir in image_dirs:
@@ -155,6 +166,9 @@ def resolve_dirs(images_arg: str, labels_arg: str) -> tuple[Path, Path, str]:
 
     # If one exists, try sibling default.
     if images_dir.exists() and not labels_dir.exists():
+        sibling = images_dir.parent / "labels_v4"
+        if sibling.exists():
+            return images_dir, sibling, "resolved labels_dir from sibling labels_v4"
         sibling = images_dir.parent / "labels_all"
         if sibling.exists():
             return images_dir, sibling, "resolved labels_dir from sibling labels_all"
@@ -259,12 +273,12 @@ def compute_metrics(
     drivable = masks[0].astype(bool)
     stairs = masks[1].astype(bool)
     guardrail = masks[2].astype(bool)
-    other = masks[3].astype(bool)
+    wall = masks[3].astype(bool)
 
     drivable_pixels = float(drivable.sum())
     stairs_pixels = float(stairs.sum())
     guardrail_pixels = float(guardrail.sum())
-    other_pixels = float(other.sum())
+    wall_pixels = float(wall.sum())
 
     drivable_top_pixels = float(drivable[:top_h, :].sum())
     stairs_top_pixels = float(stairs[:top_h, :].sum())
@@ -276,7 +290,8 @@ def compute_metrics(
     drivable_ratio = float(drivable_pixels / total)
     drivable_top_ratio = float(drivable_top_pixels / max(1.0, drivable_pixels))
     drivable_top_area_ratio = float(drivable_top_pixels / top_area)
-    other_ratio = float(other_pixels / total)
+    wall_ratio = float(wall_pixels / total)
+    other_ratio = wall_ratio
     stairs_ratio = float(stairs_pixels / total)
     guardrail_ratio = float(guardrail_pixels / total)
     stairs_top_ratio = float(stairs_top_pixels / max(1.0, stairs_pixels))
@@ -307,10 +322,11 @@ def compute_metrics(
         score += 2
         triggers.append("R2_drivable_full_high")
 
-    # Rule intent: strong edges with almost no other_obstacle likely means missed obstacle labeling.
-    if other_ratio < args.other_low_thr and edge_density > args.edge_thr:
+    wall_low_thr = args.wall_low_thr if args.other_low_thr < 0 else args.other_low_thr
+    # Rule intent: strong edges with almost no wall/surface obstacle may indicate missed class-3 labels.
+    if wall_ratio < wall_low_thr and edge_density > args.edge_thr:
         score += 2
-        triggers.append("R3_other_too_low_vs_edges")
+        triggers.append("R3_wall_too_low_vs_edges")
 
     # Rule intent: excessive guardrail area suggests semantic confusion (e.g., wide wall/fence spill).
     if guardrail_ratio > 0.20:
@@ -326,6 +342,7 @@ def compute_metrics(
         "drivable_ratio": drivable_ratio,
         "drivable_top_ratio": drivable_top_ratio,
         "drivable_top_area_ratio": drivable_top_area_ratio,
+        "wall_ratio": wall_ratio,
         "other_ratio": other_ratio,
         "stairs_ratio": stairs_ratio,
         "guardrail_ratio": guardrail_ratio,
@@ -361,7 +378,7 @@ def draw_overlay(
     txt = [
         f"risk={metrics.risk_score} triggers={','.join(metrics.triggers) if metrics.triggers else 'none'}",
         f"dri={metrics.drivable_ratio:.3f} dri_top_area={metrics.drivable_top_area_ratio:.3f}",
-        f"other={metrics.other_ratio:.3f} edge={metrics.edge_density:.3f}",
+        f"wall={metrics.wall_ratio:.3f} edge={metrics.edge_density:.3f}",
         f"stairs={metrics.stairs_ratio:.3f} guardrail={metrics.guardrail_ratio:.3f}",
         f"ramp_exempted={metrics.ramp_exempted} cc_ratio={metrics.drivable_cc_area_ratio:.3f}",
     ]
@@ -385,7 +402,7 @@ def write_list(path: Path, rows: list[SampleMetrics]) -> None:
             f.write(
                 f"{i:04d} {r.image_name} score={r.risk_score} "
                 f"dri={r.drivable_ratio:.4f} dri_top={r.drivable_top_area_ratio:.4f} "
-                f"other={r.other_ratio:.4f} edge={r.edge_density:.4f} "
+                f"wall={r.wall_ratio:.4f} edge={r.edge_density:.4f} "
                 f"ramp_exempted={r.ramp_exempted} triggers={trigger_s}\n"
             )
 
@@ -445,7 +462,7 @@ def main() -> int:
         "R1_drivable_top_area_high": 0,
         "R1_ramp_exempted": 0,
         "R2_drivable_full_high": 0,
-        "R3_other_too_low_vs_edges": 0,
+        "R3_wall_too_low_vs_edges": 0,
         "R4_guardrail_too_large": 0,
         "R5_stairs_top_heavy": 0,
     }
@@ -476,6 +493,7 @@ def main() -> int:
                 drivable_ratio=m["drivable_ratio"],
                 drivable_top_ratio=m["drivable_top_ratio"],
                 drivable_top_area_ratio=m["drivable_top_area_ratio"],
+                wall_ratio=m["wall_ratio"],
                 other_ratio=m["other_ratio"],
                 stairs_ratio=m["stairs_ratio"],
                 guardrail_ratio=m["guardrail_ratio"],
@@ -538,6 +556,7 @@ def main() -> int:
                 "drivable_ratio",
                 "drivable_top_ratio",
                 "drivable_top_area_ratio",
+                "wall_ratio",
                 "other_ratio",
                 "stairs_ratio",
                 "guardrail_ratio",
@@ -563,6 +582,7 @@ def main() -> int:
                     f"{r.drivable_ratio:.6f}",
                     f"{r.drivable_top_ratio:.6f}",
                     f"{r.drivable_top_area_ratio:.6f}",
+                    f"{r.wall_ratio:.6f}",
                     f"{r.other_ratio:.6f}",
                     f"{r.stairs_ratio:.6f}",
                     f"{r.guardrail_ratio:.6f}",
@@ -633,7 +653,7 @@ def main() -> int:
         "thresholds": {
             "drivable_top_thr": args.drivable_top_thr,
             "drivable_full_thr": args.drivable_full_thr,
-            "other_low_thr": args.other_low_thr,
+            "wall_low_thr": args.wall_low_thr if args.other_low_thr < 0 else args.other_low_thr,
             "edge_thr": args.edge_thr,
             "ramp_cc_min_ratio": args.ramp_cc_min_ratio,
             "ramp_bottom_y_ratio": args.ramp_bottom_y_ratio,
@@ -644,7 +664,7 @@ def main() -> int:
             "rule_rationale": {
                 "R1/R2": "Catch ceiling/upper-wall mislabeled as drivable area.",
                 "R1_exempt": "Do not penalize drivable that is connected from bottom to top-half with enough area (ramp-like uphill).",
-                "R3": "Catch missed other_obstacle when image has rich edges.",
+                "R3": "Catch missed wall/solid-obstacle labeling when image has rich edges.",
                 "R4": "Catch oversized guardrail spill.",
                 "R5": "Catch stairs masks bleeding heavily into upper half.",
             },

@@ -794,7 +794,124 @@ Default fallback when `review_action` is empty:
 Notes:
 
 - Review pack defaults to symlink mode to save disk; use `--copy` in `build_review_pack.py` for physical copies.
-- Do not reorder class IDs (`0 drivable_area, 1 stairs, 2 guardrail, 3 other_obstacle`).
+- Do not reorder class IDs (`0 drivable_area, 1 stairs, 2 guardrail, 3 wall_or_solid_obstacle`).
+
+## V4 Pipeline (M25-M29)
+
+Fixed class schema (no `other` training bucket):
+
+- `0 drivable_area`
+- `1 stairs`
+- `2 guardrail`
+- `3 wall_or_solid_obstacle`
+- Background/unknown = unlabeled pixels.
+
+M25 schema check:
+
+```bash
+python3 - << 'PY'
+import yaml, json
+c = yaml.safe_load(open('configs/classes.yaml', 'r', encoding='utf-8'))
+p = yaml.safe_load(open('configs/prompts.yaml', 'r', encoding='utf-8'))
+out = {
+  'names': c['names'],
+  'priority': c['priority'],
+  'other_obstacle_present': 'other_obstacle' in p,
+  'wall_prompt_count': len(p.get('wall_or_solid_obstacle', []))
+}
+open('logs/m25_schema_check.md', 'w', encoding='utf-8').write(
+    '# M25 Schema Check\\n\\n' + '\\n'.join([f'- {k}: `{v}`' for k,v in out.items()]) + '\\n'
+)
+print(json.dumps(out, indent=2))
+PY
+```
+
+M26 append wall labels (strong constraints):
+
+```bash
+# smoke 200
+python3 scripts/append_wall_labels_from_sam3.py \
+  --images_dir data/self_data/frames/images_all \
+  --labels_sparse_dir data/self_data/frames/labels_sparse012 \
+  --out_labels_dir data/self_data/frames/labels_v4 \
+  --model weights/sam3.pt \
+  --device 0 \
+  --max_n 200 \
+  --suspect_out reports/wall_append_suspects_200 \
+  --stats_md logs/m26_wall_stats_200.md
+
+# full
+python3 scripts/append_wall_labels_from_sam3.py \
+  --images_dir data/self_data/frames/images_all \
+  --labels_sparse_dir data/self_data/frames/labels_sparse012 \
+  --out_labels_dir data/self_data/frames/labels_v4 \
+  --model weights/sam3.pt \
+  --device 0 \
+  --max_n 0 \
+  --suspect_out reports/wall_append_suspects \
+  --stats_md logs/m26_wall_stats.md
+
+# visualize random 80
+python3 scripts/visualize_labels.py \
+  --classes configs/classes.yaml \
+  --images_dir data/self_data/frames/images_all \
+  --labels_dir data/self_data/frames/labels_v4 \
+  --out_dir data/self_data/viz_v4_check \
+  --max_n 80
+```
+
+M27 build unified v4 (SELF(v4)+KITTI only, ADE excluded):
+
+```bash
+python3 tools/dataset_convert/build_unified_v4_self_kitti.py \
+  --classes configs/classes.yaml \
+  --out_root data/datasets_ultra/unified_4class_v4 \
+  --val_ratio 0.1 \
+  --min_val_stairs 50 \
+  --seed 0 \
+  --copy true
+
+python3 scripts/visualize_labels.py \
+  --classes configs/classes.yaml \
+  --images_dir data/datasets_ultra/unified_4class_v4/images/val \
+  --labels_dir data/datasets_ultra/unified_4class_v4/labels/val \
+  --out_dir data/datasets_ultra/unified_4class_v4/viz_val80 \
+  --max_n 80
+```
+
+M28 smoke train v4:
+
+```bash
+bash scripts/train_smoke_v4.sh
+```
+
+M29 fullpack export + quality filter + GPU overlays:
+
+```bash
+python3 scripts/label_quality_filter.py \
+  --images_dir data/self_data/frames/images_all \
+  --labels_dir data/self_data/frames/labels_v4 \
+  --out_dir reports/label_quality_v4_fullpack \
+  --top_k 50 \
+  --mid_k 50
+
+python3 scripts/build_fullpack_v4.py \
+  --images_dir data/self_data/frames/images_all \
+  --labels_dir data/self_data/frames/labels_v4 \
+  --filter_dir reports/label_quality_v4_fullpack \
+  --out_dir data/self_data/dataset_v4_fullpack \
+  --mode symlink
+
+# GPU path validation
+python3 scripts/render_fullpack_overlays_gpu.py \
+  --fullpack_dir data/self_data/dataset_v4_fullpack \
+  --max_n 200
+
+# full overlays
+python3 scripts/render_fullpack_overlays_gpu.py \
+  --fullpack_dir data/self_data/dataset_v4_fullpack \
+  --max_n 0
+```
 
 Formal training on `unified_4class_v3`:
 
