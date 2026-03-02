@@ -35,6 +35,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--labels", default="data/labels", help="Output label directory")
     parser.add_argument("--classes", default="configs/classes.yaml", help="Class config path")
     parser.add_argument("--prompts", default="configs/prompts.yaml", help="Prompt config path")
+    parser.add_argument(
+        "--active_class_ids",
+        default="0,1,2,3",
+        help="Comma-separated class ids to actively prompt (e.g. 0,1,2). "
+        "Inactive classes are not prompted and can be filled later (e.g. class 3 as dense catch-all).",
+    )
     parser.add_argument("--model", default="sam3.pt", help="SAM3 model checkpoint")
     parser.add_argument("--conf", type=float, default=0.25, help="SAM confidence threshold")
     parser.add_argument("--half", action="store_true", help="Use FP16 inference")
@@ -78,12 +84,16 @@ def parse_names_and_priority(classes_cfg: dict[str, Any]) -> tuple[dict[int, str
 
 
 def flatten_prompts(
-    names: dict[int, str], prompts_cfg: dict[str, Any]
+    names: dict[int, str], prompts_cfg: dict[str, Any], active_class_ids: list[int]
 ) -> tuple[list[str], dict[int, int], dict[int, int]]:
     flat_prompts: list[str] = []
     prompt_to_class: dict[int, int] = {}
     class_prompt_counts: dict[int, int] = {}
+    active = set(active_class_ids)
     for class_id, class_name in names.items():
+        if class_id not in active:
+            class_prompt_counts[class_id] = 0
+            continue
         prompt_list = prompts_cfg.get(class_name, [])
         if not isinstance(prompt_list, list):
             prompt_list = [str(prompt_list)]
@@ -97,6 +107,26 @@ def flatten_prompts(
             count += 1
         class_prompt_counts[class_id] = count
     return flat_prompts, prompt_to_class, class_prompt_counts
+
+
+def parse_active_class_ids(text: str, names: dict[int, str]) -> list[int]:
+    allowed = set(names.keys())
+    try:
+        active = [int(x.strip()) for x in str(text).split(",") if x.strip() != ""]
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError(f"Invalid --active_class_ids: {text}") from exc
+    if not active:
+        raise ValueError("--active_class_ids cannot be empty")
+    uniq: list[int] = []
+    seen = set()
+    for cid in active:
+        if cid in seen:
+            continue
+        seen.add(cid)
+        if cid not in allowed:
+            raise ValueError(f"--active_class_ids contains unknown class id: {cid}")
+        uniq.append(cid)
+    return uniq
 
 
 def ensure_self_test_input(images_dir: Path) -> None:
@@ -424,13 +454,15 @@ def main() -> int:
     prompts_cfg = load_yaml_map(Path(args.prompts))
     names, priority = parse_names_and_priority(classes_cfg)
     class_ids = sorted(names.keys())
+    active_class_ids = parse_active_class_ids(args.active_class_ids, names)
 
-    flat_prompts, prompt_to_class, class_prompt_counts = flatten_prompts(names, prompts_cfg)
+    flat_prompts, prompt_to_class, class_prompt_counts = flatten_prompts(names, prompts_cfg, active_class_ids)
     if not flat_prompts:
         print("[ERROR] No valid prompts found after flattening prompt config")
         return 2
 
     print(f"[INFO] Loaded {len(class_ids)} classes and {len(flat_prompts)} flattened prompts")
+    print(f"[INFO] Active prompt classes: {active_class_ids}")
     for class_id in class_ids:
         cname = names[class_id]
         print(f"[INFO] class[{class_id}]={cname}, prompts={class_prompt_counts.get(class_id, 0)}")
@@ -539,6 +571,7 @@ def main() -> int:
         "flattened_prompt_count": len(flat_prompts),
         "raw_instances_total": total_instances,
         "label_lines_total": total_lines,
+        "active_class_ids": active_class_ids,
         "labels_dir": str(labels_dir),
         "preview_dir": str(preview_dir) if preview_dir else "",
     }
