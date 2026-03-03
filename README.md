@@ -114,20 +114,29 @@ Run web app:
 python3 tools/interactive_labeler/app.py --host 0.0.0.0 --port 7860
 ```
 
-Optional queue-based review:
+Optional queue-based review + suggestion model:
 
 ```bash
 python3 tools/interactive_labeler/app.py \
   --images_dir data/self_data/dataset_v4_fullpack/images_all \
   --labels_dir data/self_data/manual_labels/labels_all \
   --queue_file reports/label_quality_v4_fullpack/high_risk.txt \
-  --weights weights/sam3.pt
+  --weights weights/sam3.pt \
+  --suggest_pt artifacts/export/best.pt \
+  --suggest_conf 0.25 \
+  --suggest_iou 0.45 \
+  --suggest_max_det 10
 ```
 
 ### Local / Container Access
 
 - local browser: `http://127.0.0.1:7860`
 - container: map host port `7860` to container `7860`, then open `http://<host-ip>:7860`
+- SSH port forwarding:
+
+```bash
+ssh -L 7860:127.0.0.1:7860 <user>@<remote-host>
+```
 
 ### Labeling Workflow
 
@@ -136,6 +145,11 @@ python3 tools/interactive_labeler/app.py \
 - Labels are saved as YOLO polygons to `data/self_data/manual_labels/labels_all/<stem>.txt`
 - Existing label lines can be deleted directly from the UI
 - Queue workflow supports `Next` / `Prev` and `Mark Done` / `Mark Skip` (`done.csv`)
+- Speed-up #1: `Copy Prev Labels (overwrite|append)` for adjacent frames
+- Speed-up #2: `Suggest Points` -> `Apply Suggestions to Prompts` for quick prompt draft
+- Suggestion backend priority:
+  1) `--suggest_pt` YOLO-seg model
+  2) SAM3 semantic prompt fallback (`configs/prompts.yaml`)
 
 Recommended class order for speed and conflict reduction:
 
@@ -149,7 +163,15 @@ Recommended class order for speed and conflict reduction:
 python3 tools/interactive_labeler/app.py --self_test
 ```
 
-This runs one box-prompt SAM3 inference on the first image, writes one polygon label, and renders one overlay for format validation.
+```bash
+python3 tools/interactive_labeler/app.py --self_test --suggest_pt artifacts/export/best.pt
+```
+
+Self-test includes:
+
+1. first image: SAM3 box prompt -> save polygon label
+2. second image: copy previous label with overwrite
+3. optional: suggest_pt path -> print suggested pos/neg point counts
 
 ### Export Manual Dataset
 
@@ -168,6 +190,13 @@ Outputs:
 - `data/self_data/manual_dataset_v1/dataset.yaml`
 - `data/self_data/manual_dataset_v1/split_report.md`
 - `data/self_data/manual_dataset_v1/viz_val/` (validation overlays)
+
+### Interactive FAQ
+
+- `suggest_pt not found`: check model path inside container.
+- no GPU: app can run CPU; set `--device cpu` if needed.
+- suggestion slow: reduce `suggest_max_det` or use a smaller `suggest_pt`.
+- no suggestion mask: keep manual prompts workflow; suggestions are optional.
 
 ## Dataset Discovery (ADE20K + KITTI Semantic)
 

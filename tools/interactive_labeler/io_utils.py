@@ -6,9 +6,15 @@ from __future__ import annotations
 import csv
 from datetime import datetime, timezone
 from pathlib import Path
+import re
 
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp"}
+
+
+def _natural_key(text: str) -> list[object]:
+    # Natural ordering keeps 00000010 after 00000009 and handles mixed names.
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", text)]
 
 
 def detect_images_dir(cli_images_dir: str = "") -> tuple[Path, str]:
@@ -55,7 +61,8 @@ def list_images(images_dir: str | Path) -> list[Path]:
     d = Path(images_dir)
     if not d.exists():
         return []
-    return sorted([p for p in d.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS])
+    imgs = [p for p in d.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS]
+    return sorted(imgs, key=lambda p: _natural_key(p.name))
 
 
 def load_queue_items(images_dir: str | Path, queue_file: str | Path | None = None) -> tuple[list[str], str]:
