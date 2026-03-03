@@ -96,6 +96,79 @@ Current prompt contract:
 - `other_obstacle` prompt group is intentionally removed/disabled.
 - `wall_or_solid_obstacle` is the only class-3 target prompt group.
 
+## Interactive SAM3 Labeling (manual/semi-auto)
+
+Use this path when pure auto-label quality is unstable and you need fast human-in-the-loop correction.
+
+### Start
+
+Install deps:
+
+```bash
+pip install -U gradio opencv-python-headless numpy pyyaml tqdm
+```
+
+Run web app:
+
+```bash
+python3 tools/interactive_labeler/app.py --host 0.0.0.0 --port 7860
+```
+
+Optional queue-based review:
+
+```bash
+python3 tools/interactive_labeler/app.py \
+  --images_dir data/self_data/dataset_v4_fullpack/images_all \
+  --labels_dir data/self_data/manual_labels/labels_all \
+  --queue_file reports/label_quality_v4_fullpack/high_risk.txt \
+  --weights weights/sam3.pt
+```
+
+### Local / Container Access
+
+- local browser: `http://127.0.0.1:7860`
+- container: map host port `7860` to container `7860`, then open `http://<host-ip>:7860`
+
+### Labeling Workflow
+
+- Prompt modes: positive points, negative points, box (two clicks)
+- Iterate: add prompts -> `Run SAM3` -> refine -> `Accept Mask -> Save Instance`
+- Labels are saved as YOLO polygons to `data/self_data/manual_labels/labels_all/<stem>.txt`
+- Existing label lines can be deleted directly from the UI
+- Queue workflow supports `Next` / `Prev` and `Mark Done` / `Mark Skip` (`done.csv`)
+
+Recommended class order for speed and conflict reduction:
+
+1. `stairs` (`1`)
+2. `drivable_area` (`0`)
+3. `guardrail` (`2`) and `wall_or_solid_obstacle` (`3`)
+
+### Quick Self-Test
+
+```bash
+python3 tools/interactive_labeler/app.py --self_test
+```
+
+This runs one box-prompt SAM3 inference on the first image, writes one polygon label, and renders one overlay for format validation.
+
+### Export Manual Dataset
+
+```bash
+python3 scripts/export_manual_dataset.py \
+  --images_dir data/self_data/dataset_v4_fullpack/images_all \
+  --labels_dir data/self_data/manual_labels/labels_all \
+  --out_root data/self_data/manual_dataset_v1 \
+  --mode symlink
+```
+
+Outputs:
+
+- `data/self_data/manual_dataset_v1/images/train|val`
+- `data/self_data/manual_dataset_v1/labels/train|val`
+- `data/self_data/manual_dataset_v1/dataset.yaml`
+- `data/self_data/manual_dataset_v1/split_report.md`
+- `data/self_data/manual_dataset_v1/viz_val/` (validation overlays)
+
 ## Dataset Discovery (ADE20K + KITTI Semantic)
 
 Run automatic structure/format discovery before conversion:
